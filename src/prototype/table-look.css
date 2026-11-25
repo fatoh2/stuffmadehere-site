@@ -1,0 +1,5 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The ball-balancing table in C3 (table-look.ts).
+   Stacked (below 64em) the base reaches the box's bottom-left corner, so the placard moves to the top right. */
+@media (max-width: 63.99em) {
+  .idea--table.proto-bay .idea__tag { left: auto; right: 1rem; top: 1rem; bottom: auto; }
+}

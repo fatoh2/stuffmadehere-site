@@ -1,0 +1,9 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks): the Ideas title as a 3D split-flap board.
+   The h1 keeps today's cells as the text and the tap targets, invisible over the 3D modules; a word gap
+   is exactly one module wide so the cells sit on the board's grid. */
+.ihero__mark.flap3d { opacity: 0; }
+.ihero__mark.flap3d .flap__gap { font-size: 0; }
+.ihero__mark.flap3d .flap__word { margin-right: 0.72em; }
+.ihero__mark.flap3d .flap { cursor: pointer; }
+.ihero .flap3d__tag { position: absolute; z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .ihero .flap3d__tag { display: none; } }

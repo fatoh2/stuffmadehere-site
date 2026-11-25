@@ -1,0 +1,12 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The vote in C3: the panel, its buttons, ratchets and
+   drums are drawn in 3D behind the page's rows, which stay the real buttons. Their flat plate, rivets, red
+   dots, little canvases and dark windows step aside; the count stays in the page for screen readers. */
+.idea--vote.proto-bay .plate { background: none; }
+.idea--vote.proto-bay :is(.rivet, .panel__btn, .panel__row canvas) { visibility: hidden; }
+.idea--vote.proto-bay .panel__row canvas { max-width: none; }
+.idea--vote.proto-bay .panel__win { background: none; color: transparent; }
+/* labels set tight, so a name on two lines on a phone leaves room under it for the pushrod (rows keep their height) */
+.idea--vote.proto-bay .panel__name { line-height: 1.2; }
+@media (hover: hover) and (pointer: fine) {
+  .idea--vote.proto-bay .panel__row:hover { background: rgba(255, 255, 255, 0.16); }
+}

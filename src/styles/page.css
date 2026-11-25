@@ -655,3 +655,249 @@ html:not(.js) .lock__list a { font-size: var(--step-small); font-family: var(--f
 .miss__maths { margin-top: 0.5rem; }
 @media (max-width: 47.99em) { .miss__maths { display: none; } }
 
+
+/* PROTOTYPE (branch prototype/hoop-looks): the dim workshop look, set only by ?variant=C2 in dev */
+.miss.proto-dark { --ink: #eceeea; --muted: #b9bcc2; --paper: #15161a; color: var(--ink); background: #121315; }
+.miss.proto-dark .tag { color: #15161a; }
+/* PROTOTYPE: the launcher bay in the C3 look, set only by ?variant=C3 in dev */
+.all.proto-bay .all__preview, .all.proto-bay .launcher canvas, .all.proto-bay .all__landing { display: none; }
+.all.proto-bay .launcher { grid-template-columns: 1fr; }
+.all.proto-bay .all__side { align-self: end; padding-bottom: 5svh; }
+.all.proto-bay > :not(.bay, .bay__cap, .card) { position: relative; z-index: 1; }
+.all.proto-bay .bay { position: absolute; z-index: 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 150px); mask-image: linear-gradient(to right, transparent, #000 150px); }
+.bay__cap { position: absolute; z-index: 2; transform: translateX(-50%); max-width: 24ch; text-align: center; font-size: var(--step-small); font-weight: 700; line-height: 1.35; color: var(--ink); text-decoration: underline; text-decoration-thickness: 0.07em; text-underline-offset: 0.2em; opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
+.bay__cap.is-on { opacity: 1; pointer-events: auto; }
+/* PROTOTYPE: the putter bay in the C3 look, set only by ?variant=C3 in dev */
+.putt.proto-bay { position: relative; overflow: hidden; }
+.putt.proto-bay .putt__green canvas { visibility: hidden; }
+.putt.proto-bay .putt__green { pointer-events: none; }
+.putt.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.putt.proto-bay .bay { position: absolute; z-index: 0; touch-action: none; -webkit-mask-image: linear-gradient(to right, transparent, #000 150px); mask-image: linear-gradient(to right, transparent, #000 150px); }
+.putt.proto-bay .putt__read { color: var(--ink); background: rgba(232, 233, 230, 0.86); padding: 0.2rem 0.55rem; border-radius: 4px; }
+.putt.proto-bay .putt__read:empty { display: none; }
+.putt.proto-bay .bay--over { pointer-events: none; }
+.putt.proto-bay .putt__tag { left: auto; right: 1.2rem; top: 1.2rem; bottom: auto; }
+@media (max-width: 63.99em) { .putt.proto-bay .bay { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24px); mask-image: linear-gradient(to bottom, transparent, #000 24px); } }
+@media (max-width: 47.99em) { .putt.proto-bay .putt__read { top: 3.1rem; left: 0.8rem; } }
+/* PROTOTYPE: the launcher bay on a phone: button and note side by side, the bay its own block under them */
+@media (max-width: 47.99em) {
+  .all.proto-bay .ledger { height: min(300px, 26svh); }
+  .all.proto-bay .all__side { align-self: auto; padding-bottom: 0; }
+  .all.proto-bay .all__side::after { content: ""; height: 30svh; }
+  .all.proto-bay .launcher > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 1rem; align-items: center; }
+  .all.proto-bay .launcher p { margin-top: 0; min-height: 4lh; align-content: center; } /* the row keeps its height as the note changes */
+  .all.proto-bay .bay { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px); mask-image: linear-gradient(to bottom, transparent, #000 16px); }
+}
+/* PROTOTYPE: the 3D hoop on a phone: the placard beside the rack's ball, in the band above the text the hoop never reaches */
+@media (max-width: 47.99em) { .miss.proto-hoop .rack__tag { left: calc(100% + 0.4rem); bottom: auto; top: 50%; transform: translateY(-50%); } }
+/* PROTOTYPE: "Building now" in the C3 look, set only by ?variant=C3 in dev: the section turns light, the room
+   is drawn behind the text and the gantry and the bezel in front of it */
+.now.proto-bay { background: transparent; color: var(--ink); }
+.now.proto-bay .button { background: var(--ink); color: var(--paper); }
+.now.proto-bay .gimbal__frame { background: #26282e; }
+.now.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.now.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.now.proto-bay .bay--back { z-index: 0; }
+.now.proto-bay .bay--front { z-index: 2; }
+.now.proto-bay .now__object { transform: none; z-index: 1; }
+.now.proto-bay .gantry { display: none !important; }
+/* PROTOTYPE: on a phone the heading starts under the gantry rail, and the bezel clears the replay link */
+@media (max-width: 47.99em) {
+  .now.proto-bay { padding-top: calc(4svh + 58px); }
+  .now.proto-bay { --gw: 64vw; } /* the picture's width */
+  /* the 3D bezel needs no room for the old ring; above it, room for its corner to rise at a full 18° turn without
+     touching the button: its border (0.058 m) plus the rise, at S = 100svh / 1.5 px per metre */
+  .now.proto-bay .now__object { width: var(--gw); margin: calc(4svh + var(--gw) * 0.141 - 8px) 0 4svh; }
+}
+/* a short phone: a smaller picture, so all of it stays above the bottom of the screen */
+@media (max-width: 47.99em) and (max-height: 700px) { .now.proto-bay { --gw: 54vw; } }
+@media (min-width: 64em) { .now.proto-bay .now__object { margin-right: calc(var(--objw) * 0.08 + 72px); } }
+
+/* PROTOTYPE (branch prototype/hoop-looks): the camshaft in 3D, C3 only */
+.all.proto-bay .has-cam3d .camshaft canvas { visibility: hidden; }
+.all.proto-bay .cam3d {
+  position: absolute; top: 0; height: 100%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent), linear-gradient(to left, transparent, #000 60px);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, transparent, #000 22px, #000 calc(100% - 22px), transparent), linear-gradient(to left, transparent, #000 60px);
+  mask-composite: intersect;
+}
+
+/* PROTOTYPE (branch prototype/hoop-looks): the parts drawers as a 3D plan chest, C3 only */
+.drawers.proto-bay { position: relative; background: transparent; overflow: hidden; }
+.drawers.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.drawers.proto-bay .bay { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+.drawers.proto-bay .cabinet { background: none; }
+.drawers.proto-bay .rivet, .drawers.proto-bay .drawer__handle { visibility: hidden; }
+.drawers.proto-bay .drawer__front, .drawers.proto-bay .drawer.is-open .drawer__front, .drawers.proto-bay .drawer__front:hover { background: transparent; color: var(--ink); transition: none; min-height: 4rem; padding: 0.4rem 1.6rem 1.4rem; cursor: pointer; }
+.drawers.proto-bay .drawer__front:active { transform: none; }
+.drawers.proto-bay .drawer__note, .drawers.proto-bay .drawer.is-open .drawer__note, .drawers.proto-bay .drawer__front:hover .drawer__note { color: var(--muted); }
+.drawers.proto-bay .drawer__slot { height: 0; overflow: visible; }
+.drawers.proto-bay .drawer__bin { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; background: none; display: block; overflow: visible; max-height: none; }
+.drawers.proto-bay .drawer__bin[hidden] { display: none; }
+.drawers.proto-bay .drawer__part { position: absolute; display: block; }
+.drawers.proto-bay .drawer__part > * { opacity: 0; } /* the print in 3D shows it; the link keeps its name */
+.drawers.proto-bay .drawer__part:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 47.99em) {
+  .drawers.proto-bay .drawer__front, .drawers.proto-bay .drawer.is-open .drawer__front { min-height: 3.5rem; padding: 0.3rem 1rem 1.1rem; }
+}
+.drawers.proto-bay .cabinet__tag { top: -0.9rem; } /* on the work top's edge, clear of the first drawer's count */
+
+/* PROTOTYPE (branch prototype/hoop-looks): "How a build goes" in C3: the section turns into the workshop; the slip
+   printer stands on the floor (frame and platen behind the slip, the red head and the plotter arm in front of it) */
+.method.proto-bay { position: relative; overflow: hidden; background: transparent; color: var(--ink); }
+.method.proto-bay .replay { color: var(--ink); }
+.method.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.method.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.method.proto-bay .bay--back { z-index: 0; }
+.method.proto-bay .bay--front { z-index: 2; }
+.method.proto-bay .printer { height: 34px; background: none; }
+.method.proto-bay .printer canvas { display: none; }
+.method.proto-bay .method__machine { padding-bottom: 124px; }
+.method.proto-bay .slip { background: #f1f0eb; }
+.method.proto-bay .crank { position: absolute; z-index: 3; border-radius: 50%; cursor: grab; touch-action: none; }
+.method.proto-bay .crank:active { cursor: grabbing; }
+@media (max-width: 47.99em) {
+  .method.proto-bay { padding-top: calc(4svh + 150px); } /* the egg rig hangs over the heading */
+  .method.proto-bay .method__machine { padding-bottom: 92px; }
+}
+
+/* PROTOTYPE (branch prototype/hoop-looks): "The numbers" in C3: the nameplate is a jeweled steel plate on a machine
+   cabinet, drawn behind the engraved text, and every figure is a drum counter behind a window in it */
+.numbers.proto-bay { position: relative; overflow: hidden; background: transparent; color: var(--ink); }
+.numbers.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.numbers.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.numbers.proto-bay .plate { background: none; }
+.numbers.proto-bay .rivet { visibility: hidden; }
+.numbers.proto-bay .plate__title, .numbers.proto-bay .plate__key, .numbers.proto-bay .plate__sub, .numbers.proto-bay .plate__unit { text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55), 0 -1px 0 rgba(0, 0, 0, 0.18); } /* engraved: the lower lip catches the light */
+.numbers.proto-bay .plate__sub, .numbers.proto-bay .plate__unit { color: #4a4e55; }
+.numbers.proto-bay .odo3d { display: inline-block; flex-shrink: 0; vertical-align: baseline; cursor: pointer; border-radius: 0.1em; }
+.numbers.proto-bay .plate__key { margin-top: 0.75rem; }
+.numbers.proto-bay .odo3d:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+@media (min-width: 64em) { .numbers.proto-bay .plate { max-width: 1280px; margin-inline: auto; } }
+
+/* PROTOTYPE (branch prototype/hoop-looks): "About Shane" in C3: the room behind, the apple skin, the gantry and the
+   peel in front of the text */
+.about.proto-bay { overflow: hidden; background: transparent; }
+.about.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.about.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.about.proto-bay .bay--back { z-index: 0; }
+.about.proto-bay .bay--front { z-index: 2; }
+.about.proto-bay .about__peel { display: none; }
+.about.proto-bay .about__replay { z-index: 3; }
+/* a short phone: the text starts under the fixed key and the replay link sits closer, so the rail under them clears
+   the heap of peel on the floor instead of running across it */
+@media (max-width: 47.99em) and (max-height: 700px) {
+  .about.proto-bay { align-content: start; padding-top: 4rem; }
+  .about.proto-bay .about__replay { margin-top: 0.5rem; }
+}
+
+/* PROTOTYPE (branch prototype/hoop-looks): the hero in C3: the name milled on a router's bed, drawn behind the page */
+.hero.proto-bay { background: none; }
+.hero.proto-bay > :not(.bay) { position: relative; z-index: 1; }
+.hero.proto-bay .replay { position: absolute; }
+.hero.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.hero.proto-bay .hero__lead { text-shadow: 0 1px 2px rgba(0, 20, 50, 0.45); }
+@media (max-width: 47.99em) { .hero.proto-bay .replay { position: static; } }
+
+/* PROTOTYPE (branch prototype/hoop-looks): in C3 the servo scroll is an axis down the right edge, its panel beside it */
+.proto-servo-gutter body { margin-right: 56px; }
+.servo-rail { position: fixed; top: 0; right: 0; z-index: 39; width: 56px; height: 100vh; cursor: pointer; touch-action: none; background: var(--bg); box-shadow: inset 1px 0 0 rgba(21, 22, 26, 0.1); }
+.servo-panel.proto-servo { right: 56px; }
+.servo-tag { position: fixed; right: 66px; z-index: 41; transform: translateY(-50%); }
+.servo-tag[hidden] { display: none; }
+.servo-scope { display: block; width: 240px; height: 90px; border-radius: 4px; }
+
+/* PROTOTYPE (branch prototype/hoop-looks): in C3 the lock is a machined cutaway with nine pins and a steel deadbolt */
+.lock.proto-lock .lock__cyl { width: 260px; opacity: 0; }
+.lock.proto-lock .lock__pins { width: 260px; grid-template-columns: repeat(9, 1fr); padding: 0 0 0 40px; z-index: 61; }
+.lock.proto-lock .lock__key svg { opacity: 0; }
+.lock3d { position: absolute; z-index: 59; pointer-events: none; max-width: none; }
+.lock.proto-lock.is-unlocking { opacity: 1; } /* the lock opens in view before it steps aside over the band */
+.proto-servo-gutter .lock { right: calc(var(--margin) + 56px); }
+
+/* PROTOTYPE (branch prototype/hoop-looks): "How a build goes" (method) in C3, fixes: the crank takes the keyboard;
+   on a desktop the egg rig gets room under the top edge; on a phone the printer and the whole slip fit one screen */
+.method.proto-bay .crank:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (min-width: 48em) { .method.proto-bay .method__text { margin-top: 5rem; } }
+/* a portrait tablet stacks the text over the machine, as a phone does: side by side, the slip's column was so narrow
+   that its lines wrapped three or four times and the section ran past the screen */
+@media (min-width: 48em) and (max-width: 63.99em) {
+  .method.proto-bay { display: flex; flex-direction: column; justify-content: center; }
+  .method.proto-bay .method__text p { max-width: 46ch; }
+  .method.proto-bay .method__machine { margin-top: 2rem; width: min(100%, 600px); }
+}
+/* the shortest portrait tablet (768x1024): the egg rig already reaches the screen's top, so the room comes from below the
+   heading: tighter gaps and a slightly smaller slip */
+@media (min-width: 48em) and (max-width: 63.99em) and (max-height: 1100px) {
+  .method.proto-bay .replay { margin-top: 0.5rem; }
+  .method.proto-bay .method__machine { margin-top: 1rem; }
+  .method.proto-bay .slip { font-size: 0.9375rem; }
+  .method.proto-bay .slip__group:not(:first-child) { padding-top: 12px; }
+}
+@media (max-width: 47.99em) {
+  .method.proto-bay { padding-top: calc(2svh + 108px); padding-bottom: 2svh; }
+  .method.proto-bay .method__machine { margin-top: 0.75rem; padding-bottom: 80px; }
+  .method.proto-bay .printer { height: 26px; }
+  .method.proto-bay .slip__row { padding-top: 9px; }
+  .method.proto-bay .slip__group:not(:first-child) { padding-top: 9px; }
+}
+/* a short phone (667 px) too: the egg rig hangs a little closer over the heading (method-look.ts), the head is shorter
+   (the crank stays a 46 px target) and the slip's lines a little tighter */
+@media (max-width: 47.99em) and (max-height: 780px) {
+  .method.proto-bay { padding-top: 106px; padding-bottom: 0; }
+  .method.proto-bay .method__text p { margin-top: 0.5rem; line-height: 1.4; }
+  .method.proto-bay .method__machine { margin-top: 0.5rem; padding-bottom: 62px; }
+  .method.proto-bay .slip { padding-top: 0.4rem; line-height: 16px; }
+  .method.proto-bay .slip__row, .method.proto-bay .slip__group:not(:first-child) { padding-top: 8px; }
+  .method.proto-bay .slip__total { margin-top: 0.5rem; }
+}
+
+/* PROTOTYPE (branch prototype/hoop-looks): "Building now" (now-look) in C3, fixes: the parts the gantry sets are hidden
+   from first paint, layout kept, until the 3D takes over (main.ts adds .proto-hold, and drops it after 8 s if no 3D) */
+.now.proto-hold [data-part]:not(.now__object) { visibility: hidden; }
+
+/* PROTOTYPE (branch prototype/hoop-looks): "The numbers" (numbers-look) in C3, fixes: the plate, and the cabinet round
+   it, stay narrower than the screen, so the workshop shows at both sides at 1280 px too */
+@media (min-width: 64em) { .numbers.proto-bay .plate { max-width: min(1280px, calc(100% - 12rem)); } }
+/* on a phone the stand's readout sits beside the button, in view (now-look.ts): the replay link goes up beside the
+   heading it rebuilds, the text sits a little tighter and the spare height falls to the bottom */
+@media (max-width: 47.99em) {
+  .now.proto-bay { align-content: start; }
+  .now.proto-bay .now__text { position: relative; gap: 1rem; }
+  .now.proto-bay .now__text > .replay { position: absolute; right: 0; top: 0; }
+}
+
+/* PROTOTYPE (branch prototype/hoop-looks): "Parts drawers" (drawers-look) in C3, fixes: the flat fronts are hidden from
+   first paint, layout kept (main.ts adds .proto-hold, drops it after 8 s if no 3D); on a phone a close button stays
+   in view while a drawer is out */
+.drawers.proto-hold .cabinet { visibility: hidden; }
+.drawers__close { display: none; }
+@media (max-width: 47.99em) {
+  .drawers.proto-bay .drawers__close:not([hidden]) { display: inline-flex; position: fixed; z-index: 30; top: 0.75rem; left: 1rem; min-height: 2.75rem; padding: 0 1.1rem; box-shadow: 0 2px 12px rgba(21, 22, 26, 0.3); }
+}
+
+/* PROTOTYPE (branch prototype/hoop-looks): "All 42" camshaft (camshaft-look) in C3, fixes: the flat shaft is hidden
+   from first paint until the 3D one has drawn (main.ts adds .proto-hold, drops it after 8 s if no 3D); the shaft and
+   rail end in housing plates at the window's edges, so they no longer fade out there; on a phone the lifted row's
+   preview is small, so several cams stay in the window */
+.all.proto-bay .ledger.proto-hold .camshaft canvas { visibility: hidden; }
+.all.proto-bay .cam3d { -webkit-mask-image: linear-gradient(to left, transparent, #000 60px); mask-image: linear-gradient(to left, transparent, #000 60px); }
+@media (max-width: 63.99em) { .all.proto-bay .row__inline { width: min(38%, 104px); margin: -1.2rem 0 0.35rem auto; } } /* up beside the short kind line */
+/* the window keeps the lifted row in its middle, so its right-aligned preview hangs into the lower half: on a phone the
+   placard goes bottom-left, over the rig's lower plate and the half-hidden last row, clear of the preview and of the top
+   title (and fades while a fast turn carries a preview under it, camshaft-look.ts) */
+.all.proto-bay .ledger__tag { transition: opacity 150ms ease; }
+@media (max-width: 63.99em) { .all.proto-bay .ledger__tag { left: -64px; right: auto; } } /* from the rig's edge (.camshaft left: -64px) */
+
+/* PROTOTYPE (branch prototype/hoop-looks): the launcher (launcher-look) in C3, fixes: a portrait tablet gets the
+   phone's stacked layout, not the desktop one squeezed: button and note side by side, the bay its own block under them */
+@media (min-width: 48em) and (max-width: 63.99em) {
+  .all.proto-bay .ledger { height: min(396px, 29svh); }
+  .all.proto-bay .all__side { align-self: auto; padding-bottom: 0; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .all.proto-bay .all__side::after { content: ""; height: 32svh; } /* 29 + 32: one screen at 768x1024 too (30 + 34 was 22 px over) */
+  .all.proto-bay .launcher { justify-self: stretch; }
+  .all.proto-bay .launcher > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+  .all.proto-bay .launcher p { margin-top: 0; }
+  .all.proto-bay .bay { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px); mask-image: linear-gradient(to bottom, transparent, #000 16px); }
+}

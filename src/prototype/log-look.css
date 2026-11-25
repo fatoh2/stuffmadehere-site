@@ -1,0 +1,27 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The Log page in C3: the hero and the projector's section turn
+   into workshop bays (bay.ts puts a canvas behind the text and adds .proto-bay); log.ts adds .proto-hold while the
+   look's module loads, so the dark fields never flash first. The frames index and the footer stay as today. */
+.proto-bay { position: relative; overflow: hidden; }
+.proto-bay > :where(:not(.bay)) { position: relative; z-index: 1; }
+.proto-bay > .bay { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; max-width: none; }
+
+/* the dark fields give way to the shop */
+:is(.lhero, .projector):is(.proto-bay, .proto-hold) { background: transparent; color: var(--ink); }
+:is(.lhero, .projector):is(.proto-bay, .proto-hold) :is(.lhero__lead, .wordmark span, .projector__count, .projector__body, .projector__hint) { color: var(--muted); }
+:is(.lhero, .projector):is(.proto-bay, .proto-hold) .link { color: inherit; text-decoration-color: currentColor; }
+:is(.lhero, .projector):is(.proto-bay, .proto-hold) .button { background: var(--ink); color: var(--paper); }
+.projector:is(.proto-bay, .proto-hold) .projector__machine canvas { background: none; border-radius: 0; }
+/* the title milled like the About page's name: its stencil face and spacing, not the page heading's tight sans */
+.lhero__head.cnc { letter-spacing: -0.01em; line-height: 0.9; }
+.lhero__head.cnc .cnc__text { display: block; }
+
+/* stacked, the screen and the projector stand on the shop floor, so they go below the words */
+@media (max-width: 63.99em) {
+  .projector:is(.proto-bay, .proto-hold) .projector__machine { order: 2; }
+  .projector:is(.proto-bay, .proto-hold) { padding-bottom: 2svh; }
+}
+/* a short phone: the longest captions (frames 2 and 6) need 30 px more than the box leaves; the picture's size is set
+   by the box's width, so a shorter box only trims the floor under the rig */
+@media (max-width: 47.99em) and (max-height: 700px) {
+  .projector:is(.proto-bay, .proto-hold) .projector__machine canvas { height: 40svh; }
+}

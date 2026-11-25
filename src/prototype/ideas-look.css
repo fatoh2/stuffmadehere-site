@@ -1,0 +1,16 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The Ideas page in C3: each machine's section is a
+   workshop bay (bay.ts puts a canvas behind the text and adds .proto-bay); ideas.ts adds .proto-hold
+   while a look's module loads, so the flat machine never flashes first. Each look keeps its own rules
+   in src/prototype/<name>-look.css. */
+.proto-bay { position: relative; overflow: hidden; }
+.proto-bay > :where(:not(.bay)) { position: relative; z-index: 1; }
+.proto-bay > .bay { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; max-width: none; }
+
+/* the coloured fields give way to the shop; the chapter colours live on the machines instead */
+:is(.ihero, .idea):is(.proto-bay, .proto-hold) { background: transparent; color: var(--ink); }
+:is(.ihero, .idea):is(.proto-bay, .proto-hold) :is(.idea__why, .idea__rel figcaption, .ihero__lead, .wordmark span) { color: var(--muted); }
+:is(.ihero, .idea):is(.proto-bay, .proto-hold) .link { color: inherit; text-decoration-color: currentColor; }
+:is(.ihero, .idea):is(.proto-bay, .proto-hold) .button { background: var(--ink); color: var(--paper); }
+:is(.ihero, .idea):is(.proto-bay, .proto-hold) .replay { color: var(--ink); }
+.idea:is(.proto-bay, .proto-hold) .idea__machine canvas { background: none; }
+.idea.proto-hold .idea__machine canvas, .ihero.proto-hold .ihero__mark, .idea--vote.proto-hold .panel { visibility: hidden; }

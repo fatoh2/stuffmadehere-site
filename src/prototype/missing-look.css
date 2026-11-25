@@ -1,0 +1,36 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The 404 in C3: the dark field gives way to the workshop bay
+   (bay.ts puts a canvas behind the text and adds .proto-bay; gantry-look.ts adds a second one for the gantry,
+   also under the words); missing.ts adds .proto-hold while the look's module loads, so neither the dark field nor the parts
+   flash first. */
+.proto-bay { position: relative; overflow: hidden; }
+.proto-bay > :where(:not(.bay)) { position: relative; z-index: 1; }
+.proto-bay > .bay { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; max-width: none; }
+/* the gantry's canvas: over the bay but under the words, so its quill passes behind the letters, never over them;
+   the parts it carries (.gantry-carry) stay in front and keep to clear space */
+.proto-bay > .bay--front { z-index: 0; }
+
+.missing:is(.proto-bay, .proto-hold) { background: transparent; color: var(--ink); }
+.missing:is(.proto-bay, .proto-hold) :is(.missing__lead, .missing__note, .wordmark span) { color: var(--muted); }
+.missing:is(.proto-bay, .proto-hold) .missing__path { color: var(--ink); background: rgb(21 22 26 / 0.08); }
+.missing:is(.proto-bay, .proto-hold) .button { background: var(--ink); color: var(--paper); }
+.missing:is(.proto-bay, .proto-hold) .gantry { display: none !important; }
+/* a page's way out works from the first frame: until the gantry sets it, each link is its footprint, a dashed outline
+   with its name where the part will go (the gantry carries a stand-in, .gantry-carry) */
+.missing.proto-hold [data-part], .missing [data-part].is-pending { background: transparent; color: var(--ink); outline: 2px dashed var(--muted); outline-offset: -2px; }
+.missing [data-part].is-pending:hover { outline-color: var(--ink); }
+.missing [data-part].is-pending:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* side by side, the parts travel along a lane between the words and the row (gantry-look.ts), so it needs a part's
+   height of room; stacked, each part slides in at its own row and needs none */
+@media (min-width: 48em) { .missing:is(.proto-bay, .proto-hold) .missing__parts { margin-top: 4rem; } }
+.missing .gantry-carry { position: absolute; left: 0; top: 0; z-index: 2; margin: 0; box-sizing: border-box; visibility: hidden; pointer-events: none; transition: none; }
+/* the button's own colour fade would show the footprint for a moment after its stand-in lands; keep the press */
+.missing.proto-bay [data-part] { transition: transform var(--t-press) var(--ease-out); }
+
+/* the empty nest the conveyor brings first: the outline of the part that should have been there, and its name */
+.missing .gantry-nest {
+  position: absolute; left: 0; top: 0; z-index: 2; box-sizing: border-box;
+  display: grid; place-items: center; padding-inline: 0.6em; overflow: hidden;
+  border: 2px dashed var(--muted); border-radius: 2px; background: rgb(21 22 26 / 0.04);
+  color: var(--muted); font-size: var(--step-small); font-weight: 700; white-space: nowrap; text-overflow: ellipsis;
+  visibility: hidden; pointer-events: none;
+}

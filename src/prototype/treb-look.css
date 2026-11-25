@@ -1,0 +1,5 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The trebuchet on the shop floor (treb-look.ts): the
+   "Drag the bucket" placard keeps today's bottom-right corner; the script keeps the floor line above it, so the
+   placard sits on bare floor, clear of the pail, the scale and the ball's arc. */
+.treb3d .idea__tag { top: auto; bottom: 0.75rem; }
+@media (max-width: 47.99em) { .treb3d .idea__tag { bottom: 0.4rem; } }

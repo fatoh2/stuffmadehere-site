@@ -254,3 +254,40 @@ html:not(.js) .sort__bins { position: static; margin-top: 1rem; }
 }
 @media (max-width: 47.99em) and (max-height: 780px) { .lab__pitch { font-size: 1rem; } .lab__machine canvas { height: 36svh; } }
 @media (max-width: 47.99em) and (max-height: 700px) { .lab__machine canvas { height: 32svh; } .lab__text .head { font-size: 2rem; } .lab__stat { font-size: 0.8125rem; } }
+
+/* PROTOTYPE (branch prototype/hoop-looks): ?variant=C3, the machines in the workshop bay */
+.proto-bay { position: relative; overflow: hidden; color: var(--ink); }
+.proto-bay > :where(:not(.bay)) { position: relative; z-index: 1; }
+.proto-bay > .bay { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+.ahero.proto-bay { background: transparent; }
+.shop.proto-bay { background: transparent; }
+.shop.proto-bay .shop__lead, .shop.proto-bay .shop__note, .shop.proto-bay .shop__tools span { color: var(--muted); }
+.shop.proto-bay .shop__floor { background: none; }
+.shop.proto-bay .shop__tools b { background: rgba(232, 233, 230, 0.9); color: var(--ink); }
+.shop.proto-bay .shop__tools li.is-tracked b { background: var(--accent); color: var(--accent-ink); }
+.builds.proto-bay { background: transparent; }
+.builds.proto-bay .sort__card { width: 88px; height: 50px; }
+.builds.proto-bay .sort__card.is-live { opacity: 0; } /* the 3D board is the picture; the link stays over it */
+.builds.proto-bay .sort__card:focus-visible { opacity: 1; outline: 3px solid var(--accent); outline-offset: 2px; }
+.builds.proto-bay .sort__bin { background: none; align-items: flex-start; padding-bottom: 14px; }
+.builds.proto-bay .sort__bin > * { background: #f4f3ef; padding: 1px 6px; }
+@media (max-width: 47.99em) { .builds.proto-bay .sort__card { width: 56px; height: 32px; } }
+.lab.proto-bay { background: transparent; color: var(--ink); }
+.lab.proto-bay .lab__machine canvas { background: none; }
+.lab.proto-bay .lab__why, .lab.proto-bay .lab__rel figcaption, .lab.proto-bay .link { color: var(--muted); }
+.lab.proto-bay .button { background: var(--ink); color: var(--paper); }
+.jig3d__read { left: 12px; top: 12px; right: 12px; white-space: normal; font-size: 0.75rem; line-height: 1.35; padding: 0.45rem 1.45rem; }
+.jig3d__read[hidden] { display: none; }
+.lab.proto-bay .lab__tag { left: auto; right: 1rem; top: 1rem; bottom: auto; }
+.lab.proto-bay .jig3d__read { right: 14rem; }
+.lab.proto-bay .bow3d__read { top: calc(100% + 14px); bottom: auto; right: 12px; } /* under the machine box, on the floor, clear of the bow */
+@media (max-width: 63.99em) {
+  .lab.proto-bay .jig3d__read { right: 12px; }
+  /* bat and bow figures: compact, under the instruction tag, clear of the text above and the rig below */
+  .lab--bat.proto-bay .jig3d__read, .lab--bow.proto-bay .jig3d__read { top: 3.2rem; bottom: auto; font-size: 0.6875rem; padding: 0.3rem 1.1rem; }
+}
+/* painter (C3): the rig's uprights and rail stay on screen, with room for its feet on shorter screens */
+@media (min-width: 64em) { .ahero.proto-bay .ahero__portrait { margin-left: clamp(28px, 3vw, 56px); width: min(100%, 420px, 48svh); } }
+/* bow (C3): the tag sits between the two hanging cameras, not over the right-hand one; on phones the figures too */
+.lab--bow.proto-bay .lab__tag { right: auto; left: calc(50% - 5.5rem); }
+@media (max-width: 47.99em) { .lab--bow.proto-bay .lab__tag { left: 70px; right: auto; top: 0.6rem; } .lab--bow.proto-bay .jig3d__read { left: 70px; right: 70px; top: 2.9rem; } }

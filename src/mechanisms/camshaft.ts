@@ -28,6 +28,15 @@ interface Cam {
   visible: boolean;
 }
 
+/** what the frame hook sees: the shaft angle, the window's scroll and each cam */
+export interface CamFrame {
+  theta: number;
+  view: number;
+  H: number;
+  on: number;
+  cams: readonly { row: HTMLAnchorElement; cy: number; lift: number; h: number; phase: number }[];
+}
+
 export interface CamshaftOptions {
   ledger: HTMLElement;
   shaftEl: HTMLElement;
@@ -37,6 +46,8 @@ export interface CamshaftOptions {
   fireButton: HTMLButtonElement;
   card: HTMLElement;
   scrollTo: (y: number) => void;
+  /** PROTOTYPE hook (branch prototype/hoop-looks): runs every frame after the shaft is drawn */
+  frame?: (s: CamFrame) => void;
 }
 
 export function mountCamshaft(o: CamshaftOptions): void {
@@ -425,6 +436,7 @@ export function mountCamshaft(o: CamshaftOptions): void {
     }
     roll.style.transform = `translate3d(0, ${(-view.x).toFixed(1)}px, 0)`;
     drawShaft();
+    o.frame?.({ theta, view: view.x, H, on: onRow, cams });
 
     // launcher
     if (launch.phase !== 'idle') {

@@ -17,6 +17,39 @@ const $$ = <T extends HTMLElement>(sel: string): T[] => Array.from(document.quer
 
 mountReveal();
 
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev only
+const variant = import.meta.env.DEV ? (new URLSearchParams(location.search).get('variant') ?? 'A') : 'A';
+// PROTOTYPE: ?only=flap,table mounts just those C3 machines (faster to test); the rest stay as today
+const only = import.meta.env.DEV ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
+if (variant === 'C3') void import('./prototype/ideas-look.css');
+// resolved at run time, so a look that is missing or broken falls back to today's machine instead of breaking the page
+const look = (name: string): Promise<any> => import(/* @vite-ignore */ `./prototype/${name}-look.ts`); // eslint-disable-line @typescript-eslint/no-explicit-any
+/** PROTOTYPE: mount the C3 look of a machine, its flat version hidden until the look's module arrives;
+ *  today's machine after 8 s if it never does (or if it fails to load) */
+function proto<T>(key: string, section: HTMLElement, load: () => Promise<() => T>, flat: () => T): Promise<T> {
+  if (!c3(key)) return Promise.resolve(flat());
+  section.classList.add('proto-hold');
+  return new Promise<T>((done) => {
+    let settled = false;
+    const give = (make: () => T): void => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      section.classList.remove('proto-hold');
+      done(make());
+    };
+    const timer = window.setTimeout(() => give(flat), 8000);
+    load().then(
+      (mount) => give(mount),
+      (e: unknown) => {
+        console.warn('C3 look failed, showing today\u2019s machine', key, e);
+        give(flat);
+      },
+    );
+  });
+}
+
 /* ---------- page-wide: servo scroll with this page's notches, and the lock ---------- */
 const servo = mountServo(document.getElementById('servoPanel'), ['top', 'table', 'sign', 'learn', 'since', 'vote', 'watch']);
 mountLock(
@@ -31,6 +64,8 @@ mountLock(
   ],
   (y) => servo.scrollTo(y),
 );
+if (c3('servo')) void import('./prototype/servo-look').then((m) => m.mountServoLook({ servo, panel: document.getElementById('servoPanel') }));
+if (c3('lock')) void import('./prototype/lock-look').then((m) => m.mountLockLook({ nav: $('#lock') }));
 document.querySelectorAll<HTMLAnchorElement>('a[href="#top"]').forEach((a) =>
   a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -44,19 +79,21 @@ $('a[href="#vote"]').addEventListener('click', (e) => {
 });
 
 /* ---------- the six machines ---------- */
-const board = mountSplitFlap($('#ideasMark'));
-const table = mountBalance($('#balanceCanvas'), document.getElementById('balanceStat'));
-const panto = mountPantograph($('#pantoCanvas'));
-const treb = mountTrebuchet($('#trebCanvas'), document.getElementById('shotLog'));
+const board = proto('flap', $('#top'), () => look('flap').then((m) => () => m.mountFlapLook({ section: $('#top'), host: $('#ideasMark') })), () => mountSplitFlap($('#ideasMark')));
+const table = proto('table', $('#table'), () => look('table').then((m) => () => m.mountTableLook({ section: $('#table'), canvas: $('#balanceCanvas'), stat: document.getElementById('balanceStat') })), () => mountBalance($('#balanceCanvas'), document.getElementById('balanceStat')));
+const panto = proto('sign', $('#sign'), () => look('panto').then((m) => () => m.mountPantoLook({ section: $('#sign'), canvas: $('#pantoCanvas') })), () => mountPantograph($('#pantoCanvas')));
+const treb = proto('learn', $('#learn'), () => look('treb').then((m) => () => m.mountTrebLook({ section: $('#learn'), canvas: $('#trebCanvas'), log: document.getElementById('shotLog') })), () => mountTrebuchet($('#trebCanvas'), document.getElementById('shotLog')));
 const sinceLink = document.getElementById('sinceLink') as HTMLAnchorElement | null;
 if (sinceLink) {
   sinceLink.href = watchUrl(latest.id);
   sinceLink.textContent = latest.title;
 }
-const clock = mountEscapement($('#escapeCanvas'), new Date(`${latest.date}T12:00:00Z`), { days: document.getElementById('sinceDays'), clock: document.getElementById('sinceClock') });
+const sinceOut = { days: document.getElementById('sinceDays'), clock: document.getElementById('sinceClock') };
+const sinceStart = new Date(`${latest.date}T12:00:00Z`);
+const clock = proto('since', $('#since'), () => look('escape').then((m) => () => m.mountEscapeLook({ section: $('#since'), canvas: $('#escapeCanvas'), since: sinceStart, out: sinceOut })), () => mountEscapement($('#escapeCanvas'), sinceStart, sinceOut));
 void fetchLive().then((live) => {
   if (!live || !live.live) return;
-  clock.setSince(new Date(`${live.latest.date}T12:00:00Z`));
+  void clock.then((c) => c.setSince(new Date(`${live.latest.date}T12:00:00Z`)));
   if (sinceLink) {
     sinceLink.href = watchUrl(live.latest.id);
     sinceLink.textContent = live.latest.title;
@@ -74,12 +111,14 @@ void fetchLive().then((live) => {
     if (cap) cap.textContent = live.latest.title;
   }
 });
-mountTally($$('button.tally'), document.getElementById('resetVotes') as HTMLButtonElement | null, (live) => {
+const onVoteLive = (live: boolean): void => {
   const note = document.getElementById('voteNote');
   const reset = document.getElementById('resetVotes');
   if (live && note) note.textContent = 'The counts are everyone’s, kept on the server, fifty taps a day per address.';
   if (live && reset) reset.hidden = true;
-});
+};
+const resetVotes = document.getElementById('resetVotes') as HTMLButtonElement | null;
+void proto('vote', $('#vote'), () => look('tally').then((m) => () => m.mountTallyLook({ section: $('#vote'), buttons: $$<HTMLButtonElement>('button.tally'), resetBtn: resetVotes, onLive: onVoteLive })), () => mountTally($$('button.tally'), resetVotes, onVoteLive));
 
 /* ---------- controls ---------- */
 const control = (id: string, fn: () => void): void => {
@@ -89,18 +128,18 @@ const control = (id: string, fn: () => void): void => {
   b.hidden = false;
   b.addEventListener('click', fn);
 };
-control('replayFlap', () => board.run());
-control('shoveBall', () => table.shove());
+control('replayFlap', () => void board.then((b) => b.run()));
+control('shoveBall', () => void table.then((t) => t.shove()));
 const tiltBtn = document.getElementById('tiltBall') as HTMLButtonElement | null;
 tiltBtn?.addEventListener('click', () => {
-  void table.tilt().then((ok) => {
+  void table.then((t) => t.tilt()).then((ok) => {
     tiltBtn.textContent = ok ? 'Tilting with you' : 'No tilt sensor here';
     tiltBtn.disabled = true;
   });
 });
-control('clearPlate', () => panto.clear());
-control('keepPlate', () => {
-  const url = panto.keep();
+control('clearPlate', () => void panto.then((p) => p.clear()));
+control('keepPlate', () => void panto.then((p) => {
+  const url = p.keep();
   if (!url) return;
   const a = document.createElement('a');
   a.href = url;
@@ -108,14 +147,14 @@ control('keepPlate', () => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-});
+}));
 const signForm = document.getElementById('signForm') as HTMLFormElement | null;
 const signText = document.getElementById('signText') as HTMLInputElement | null;
 signForm?.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (signText?.value.trim()) panto.sign(signText.value);
+  if (signText?.value.trim()) void panto.then((p) => p.sign(signText.value));
 });
-control('fireAgain', () => treb.reset());
+control('fireAgain', () => void treb.then((t) => t.reset()));
 
 /* ---------- sound, off until switched on ---------- */
 mountSoundToggle(Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sound-toggle]')));

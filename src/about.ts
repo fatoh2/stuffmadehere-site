@@ -16,6 +16,12 @@ const $$ = <T extends HTMLElement>(sel: string): T[] => Array.from(document.quer
 
 mountReveal();
 
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev only
+const variant = import.meta.env.DEV ? (new URLSearchParams(location.search).get('variant') ?? 'A') : 'A';
+// PROTOTYPE: ?only=painter,bow mounts just those C3 machines (faster to test); the rest stay as today
+const only = import.meta.env.DEV ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
+
 /* ---------- page-wide: servo scroll with this page's notches, and the lock ---------- */
 const servo = mountServo(document.getElementById('servoPanel'), ['top', 'shop', 'builds', 'work', 'jigsaw', 'bat', 'bow', 'watch']);
 mountLock(
@@ -31,6 +37,8 @@ mountLock(
   ],
   (y) => servo.scrollTo(y),
 );
+if (c3('servo')) void import('./prototype/servo-look').then((m) => m.mountServoLook({ servo, panel: document.getElementById('servoPanel') }));
+if (c3('lock')) void import('./prototype/lock-look').then((m) => m.mountLockLook({ nav: $('#lock') }));
 document.querySelectorAll<HTMLAnchorElement>('a[href="#top"]').forEach((a) =>
   a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -39,23 +47,36 @@ document.querySelectorAll<HTMLAnchorElement>('a[href="#top"]').forEach((a) =>
 );
 
 /* ---------- the machines ---------- */
-const nameCut = mountCnc($('#aboutMark'), { seconds: 3.2 });
-mountCnc($('#shop-h'), { seconds: 2 });
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the headings are milled in 3D like the home page's name, dev only
+const headings = c3('headings') ? import('./prototype/heading-look') : null;
+const nameLook = headings?.then((m) => m.mountHeadingLook($('#aboutMark'), { seconds: 3.2 }));
+const nameCut = nameLook ? { run: () => void nameLook.then((l) => l.run()) } : mountCnc($('#aboutMark'), { seconds: 3.2 });
+if (headings) void headings.then((m) => m.mountHeadingLook($('#shop-h'), { seconds: 2 }));
+else mountCnc($('#shop-h'), { seconds: 2 });
 
 const count = document.getElementById('paintCount');
-const painter = mountPainter($('#paintCanvas'), (done, total) => {
+const paintCount = (done: number, total: number): void => {
   if (count) count.textContent = `${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} dots`;
-});
+};
+const painterLook = c3('painter') ? import('./prototype/painter-look').then((m) => m.mountPainterLook({ section: $('#top'), canvas: $('#paintCanvas'), onProgress: paintCount })) : null;
+const painter = painterLook ? { run: () => void painterLook.then((p) => p.run()) } : mountPainter($('#paintCanvas'), paintCount);
 
-mountMocap($('#shopFloor'), $('#mocapCanvas'), $$('#shopTools li'));
+if (c3('mocap')) void import('./prototype/mocap-look').then((m) => m.mountMocapLook({ section: $('#shop'), stage: $('#shopFloor'), canvas: $('#mocapCanvas'), tools: $$('#shopTools li') }));
+else mountMocap($('#shopFloor'), $('#mocapCanvas'), $$('#shopTools li'));
 
-const line = mountSorter($('#sorter'), $('#sorterCanvas'), $$('#sorter .sort__card'), $$('#sorter .sort__bin'), $$('#sorter .sort__count'));
+const sorterLook = c3('sorter')
+  ? import('./prototype/sorter-look').then((m) => m.mountSorterLook({ section: $('#builds'), root: $('#sorter'), canvas: $('#sorterCanvas'), cardEls: $$('#sorter .sort__card'), binEls: $$('#sorter .sort__bin'), counts: $$('#sorter .sort__count') }))
+  : null;
+const line = sorterLook ? { run: () => void sorterLook.then((l) => l.run()) } : mountSorter($('#sorter'), $('#sorterCanvas'), $$('#sorter .sort__card'), $$('#sorter .sort__bin'), $$('#sorter .sort__count'));
 
 /* ---------- three more from the videos, with their working shown ---------- */
-const jig = mountJigsaw($('#jigsawCanvas'), $('#jigsawStat'), 'https://i.ytimg.com/vi/WsPHBD5NsS0/hqdefault.jpg');
+const jigLook = c3('jigsaw') ? import('./prototype/jigsaw-look').then((m) => m.mountJigsawLook({ section: $('#jigsaw'), canvas: $('#jigsawCanvas'), stat: $('#jigsawStat'), pictureSrc: 'https://i.ytimg.com/vi/WsPHBD5NsS0/hqdefault.jpg' })) : null;
+const jig = jigLook ? { reset: () => void jigLook.then((j) => j.reset()) } : mountJigsaw($('#jigsawCanvas'), $('#jigsawStat'), 'https://i.ytimg.com/vi/WsPHBD5NsS0/hqdefault.jpg');
 $('#jigsawAgain').addEventListener('click', () => jig.reset());
-mountBat($('#batCanvas'), $('#batLoad'), $('#batStat'));
-const bowRig = mountBow($('#bowCanvas'), $('#bowStat'));
+if (c3('bat')) void import('./prototype/bat-look').then((m) => m.mountBatLook({ section: $('#bat'), canvas: $('#batCanvas'), loadBtn: $('#batLoad'), out: $('#batStat') }));
+else mountBat($('#batCanvas'), $('#batLoad'), $('#batStat'));
+const bowLook = c3('bow') ? import('./prototype/bow-look').then((m) => m.mountBowLook({ section: $('#bow'), canvas: $('#bowCanvas'), stat: $('#bowStat') })) : null;
+const bowRig = bowLook ? { launch: () => void bowLook.then((b) => b.launch()) } : mountBow($('#bowCanvas'), $('#bowStat'));
 $('#bowLaunch').addEventListener('click', () => bowRig.launch());
 
 /* ---------- replay controls ---------- */

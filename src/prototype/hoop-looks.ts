@@ -1,0 +1,1241 @@
+// @ts-nocheck
+/* PROTOTYPE, throw away (branch prototype/hoop-looks).
+ * Question: what should the machines look like at "10x"? Three looks for the hoop, all on one
+ * improved behaviour, switched with ?variant= (A is today's hoop, src/mechanisms/hoop.ts):
+ *   B  flat lit metal: front view, real lit metal, shadows on the page
+ *   C  real 3D shop: perspective, floor and wall, the camera leans with the pointer
+ *   D  CAD to metal: the rig appears as a CAD drawing and becomes metal
+ *   E  C and D together: a CAD drawing in an empty viewport becomes metal, then the workshop
+ *      fades in around it
+ * C1, C2, C3 are calmer backgrounds for C: the workshop washed out pale, the workshop in the dark with a
+ * work light on the rig, and a softened workshop above a clean concrete floor.
+ * C and E stand the rig on a gantry in a real workshop: a Poly Haven panorama (CC0) projected
+ * onto a ground plane, slightly soft as if the camera were focused on the hoop.
+ * The behaviour: while you hold the ball the hoop moves to the far side, so a throw needs a real
+ * save; the path the ball would have taken and where the hoop was are drawn; a made basket
+ * rattles the rim and kicks the net; a long save replays at 1/4 speed. */
+import * as THREE from 'https://esm.sh/three@0.170.0';
+import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
+import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+
+// real light for the metal to reflect: Poly Haven HDRIs (CC0), a photo studio and a machine shop
+export const HDRI = (n) => `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/${n}_1k.hdr`;
+export const PANO = (n) => `https://cdn.polyhaven.com/asset_img/primary/${n}.png?width=1920&format=webp`;
+export const SHOP_ROT = 1.2; // turns the workshop so the bench and the white brick wall sit behind the rig
+import { axis, stepAxis, clamp } from '../lib/motor';
+import { cue } from '../lib/sound';
+import { mountCannon } from './cannon-look';
+
+const G = 9.81;
+const BR = 0.11; // ball radius, m
+const RR = 0.2; // rim radius, m
+const NET_D = 0.36; // net depth, m
+const INK = '21,22,26';
+const BLUE = '29,111,196';
+
+const reachIn = (T, a) => (T < (2 * a.vmax) / a.amax ? (a.amax * T * T) / 4 : a.vmax * T - (a.vmax * a.vmax) / a.amax);
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export function mountHoopLooks(variant, o) {
+  const SHOP = variant.startsWith('C') || variant === 'E';
+  const BG = variant.startsWith('C') ? variant.slice(1) || '0' : '0'; // '' plain, 1 pale, 2 dim, 3 clean floor
+  const DARK = BG === '2' || BG === '5';
+  const PALE = BG === '1' || BG === '4';
+  const CLEAN = BG === '3' || BG === '4' || BG === '5'; // our own concrete floor in front of the softened room
+  const PAPER = '232,233,230';
+  const CAD = variant === 'D' || variant === 'E';
+  const look = SHOP ? 'shop' : CAD ? 'cad' : 'flat';
+  const section = o.section;
+  const canvas = o.canvas;
+  o.score.hidden = true;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  section.classList.add('proto-hoop');
+
+  const over = document.createElement('canvas');
+  over.className = 'miss__rig';
+  over.style.pointerEvents = 'none';
+  canvas.after(over);
+  const g2 = over.getContext('2d');
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = look === 'shop' ? 1.05 : 1.15;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.VSMShadowMap;
+  renderer.localClippingEnabled = CAD;
+
+  const scene = new THREE.Scene();
+  scene.environment = studio(renderer);
+  scene.environmentIntensity = look === 'shop' ? 0.7 : 0.95;
+  new RGBELoader().load(HDRI(SHOP ? 'workshop' : 'studio_small_09'), (tex) => {
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromEquirectangular(tex).texture;
+    scene.environmentRotation.y = SHOP ? -SHOP_ROT : -0.6;
+    scene.environmentIntensity = DARK ? 0.28 : 1.0;
+    tex.dispose();
+    pm.dispose();
+  });
+  if (CAD) scene.background = new THREE.Color(0xf2f4f7);
+
+  // the workshop: a panorama projected onto a ground plane, softened like an out-of-focus background
+  let sky = null;
+  let skyFade = CAD ? 0 : 1;
+  if (SHOP) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const x = c.getContext('2d');
+      x.filter = {
+        0: 'blur(2.2px) contrast(0.88) brightness(1.05) saturate(0.88)',
+        1: 'blur(5px) grayscale(0.7) contrast(0.5) brightness(1.22)',
+        2: 'blur(4px) grayscale(0.5) contrast(0.85) brightness(0.3)',
+        3: 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)',
+        4: 'blur(5px) grayscale(0.85) contrast(0.5) brightness(1.22)',
+        5: 'blur(4.5px) grayscale(0.55) contrast(0.85) brightness(0.3)',
+      }[BG];
+      x.drawImage(img, 0, 0);
+      x.filter = 'none';
+      if (PALE) {
+        // fade the room toward the page grey so it reads as a memory of a workshop
+        x.fillStyle = 'rgba(232,233,230,0.4)';
+        x.fillRect(0, 0, c.width, c.height);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.mapping = THREE.EquirectangularReflectionMapping;
+      t.colorSpace = THREE.SRGBColorSpace;
+      sky = new GroundedSkybox(t, 2.7, 60);
+      sky.position.y = 2.7 - 0.01;
+      sky.rotation.y = SHOP_ROT;
+      sky.material.fog = false;
+      sky.renderOrder = -10; // drawn first, so the text fade and the balls land on top of it
+      sky.material.transparent = skyFade < 1;
+      sky.material.opacity = skyFade;
+      scene.add(sky);
+    };
+    img.src = PANO('workshop');
+  }
+
+  /* ---------- layout (metres) ---------- */
+  const L = { W: 8, H: 4.4, railY: 4, xmin: -3, xmax: 3, ymin: 2, ymax: 3, homeX: 1, homeY: 2.8, phone: false };
+  let cw = 1;
+  let ch = 1;
+  function layout() {
+    const aspect = cw / ch;
+    L.phone = aspect < 0.8;
+    L.W = L.phone ? 2.8 : 4.4 * aspect;
+    L.H = L.phone ? 2.8 / aspect : 4.4;
+    L.railY = L.H - (L.phone ? 1.35 : 0.42);
+    L.xmin = -L.W / 2 + 0.5;
+    L.xmax = L.W / 2 - 0.5;
+    L.ymax = L.railY - 0.95;
+    L.ymin = L.phone ? L.H * 0.42 : 2.25;
+    L.homeX = L.phone ? 0 : L.W * 0.17;
+    L.homeY = L.ymax - 0.1;
+  }
+
+  /* ---------- camera and lights ---------- */
+  const FOV = look === 'shop' ? 32 : 13;
+  const cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
+  const camBase = new THREE.Vector3();
+  const lookBase = new THREE.Vector3();
+  const lean = { x: 0, y: 0, tx: 0, ty: 0 };
+  const focus = { k: 0, x: 0, y: 0, z: 0 }; // replay close-up, 0 = off
+  let scrim = null;
+  if (SHOP && !DARK) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 320;
+    const x = c.getContext('2d');
+    const k = BG === '0' ? 1 : 0.6;
+    for (const [cx, cy, r, a] of [[0, 300, 230, 0.78 * k], [512, 320, 150, 0.7 * k]]) {
+      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gr.addColorStop(0, `rgba(232,233,230,${a})`);
+      gr.addColorStop(0.55, `rgba(232,233,230,${a * 0.75})`);
+      gr.addColorStop(1, 'rgba(232,233,230,0)');
+      x.fillStyle = gr;
+      x.fillRect(0, 0, 512, 320);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    scrim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false, opacity: skyFade }));
+    scrim.position.z = -30;
+    cam.add(scrim);
+    scene.add(cam);
+  }
+  function placeCamera() {
+    cam.aspect = cw / ch;
+    const dist = L.H / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    if (look === 'shop') {
+      camBase.set(L.W * 0.26, 2.0, dist * 1.02);
+      lookBase.set(L.W * 0.03, L.H / 2 + 0.05, -0.3);
+    } else {
+      camBase.set(0, L.H / 2 + 0.9, dist);
+      lookBase.set(0, L.H / 2, 0);
+    }
+    cam.updateProjectionMatrix();
+    if (scrim) {
+      const h = 2 * 30 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * 1.1;
+      scrim.scale.set(h * cam.aspect * 1.1, h, 1);
+    }
+  }
+
+  const key = new THREE.DirectionalLight(0xfff6ea, look === 'shop' ? 1.5 : 2.4);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.02;
+  key.shadow.radius = look === 'shop' ? 6 : 10;
+  key.shadow.blurSamples = 16;
+  scene.add(key, key.target);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8c88, look === 'shop' ? 0.12 : 0.55));
+  function placeLights() {
+    key.target.position.set(0, L.H / 2, -0.5);
+    if (SHOP) {
+      key.target.position.set(0, 0, -1.5);
+      key.position.set(-2.2, 9, 3.5);
+    } else key.position.set(-2.6, L.H / 2 + 5, 8);
+    const s = Math.max(L.W, L.H) / 2 + (SHOP ? 5 : 2);
+    Object.assign(key.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.5, far: 40 });
+    key.shadow.camera.updateProjectionMatrix();
+  }
+  let lamp = null;
+  if (look === 'shop') {
+    lamp = new THREE.SpotLight(0xfff0dc, DARK ? 150 : 35, 0, DARK ? 0.55 : 0.7, DARK ? 0.8 : 0.7, 1.6);
+    if (DARK) {
+      lamp.castShadow = true;
+      lamp.shadow.mapSize.set(1024, 1024);
+      lamp.shadow.bias = -0.0004;
+      lamp.shadow.radius = 6;
+      key.castShadow = false;
+      key.intensity = 0.35;
+    }
+    scene.add(lamp, lamp.target);
+  }
+
+  /* ---------- materials ---------- */
+  const clip = new THREE.Plane(new THREE.Vector3(-1, 0, 0), CAD ? -99 : 99);
+  const brushed = brushedMap();
+  const M = {
+    alu: new THREE.MeshStandardMaterial({ color: 0xd8dbdf, metalness: 1, roughness: 1, roughnessMap: brushed }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x8e9399, metalness: 1, roughness: 0.75, roughnessMap: brushed }),
+    black: new THREE.MeshStandardMaterial({ color: 0x1c1d20, metalness: 0.55, roughness: 0.4 }),
+    slot: new THREE.MeshStandardMaterial({ color: 0x0b0c0e, metalness: 0.2, roughness: 0.8 }),
+    acrylic: new THREE.MeshPhysicalMaterial({ color: 0xf7f8f9, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    rim: new THREE.MeshStandardMaterial({ color: 0xff5a1f, metalness: 0.25, roughness: 0.36 }),
+    bolt: new THREE.MeshStandardMaterial({ color: 0x17181a, metalness: 0.85, roughness: 0.28 }),
+    net: new THREE.MeshStandardMaterial({ color: 0xf0f0ec, roughness: 0.85 }),
+  };
+  if (CAD) for (const m of Object.values(M)) if (m !== M.net) Object.assign(m, { clippingPlanes: [clip], clipShadows: true });
+  const cadLine = new THREE.LineBasicMaterial({ color: 0x1d6fc4, transparent: true, opacity: 1 });
+  const cadEdges = [];
+
+  function part(geo, mat, x = 0, y = 0, z = 0, parent) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    if (CAD && geo.userData.size) {
+      const [w, h, d] = geo.userData.size;
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), cadLine);
+      m.add(e);
+      cadEdges.push(e);
+    }
+    parent.add(m);
+    return m;
+  }
+  const box = (w, h, d, r = 0.006) => rbox(w, h, d, r);
+  const cyl = (r, l, s = 24) => new THREE.CylinderGeometry(r, r, l, s);
+
+  /* ---------- the back of the scene ---------- */
+  const backG = new THREE.Group();
+  scene.add(backG);
+  let floorGrid = null;
+  function buildBack() {
+    backG.clear();
+    if (SHOP) {
+      // shadows on the photographed floor
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(80, 80),
+        CLEAN
+          ? new THREE.MeshStandardMaterial({ color: DARK ? 0x46474a : PALE ? 0xdcdddb : 0xd8d6d0, roughness: 0.86, map: grain(0.03) })
+          : new THREE.ShadowMaterial({ opacity: DARK ? 0.6 : 0.42 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = !CLEAN;
+      backG.add(floor);
+      if (CLEAN) {
+        scene.fog = new THREE.Fog(DARK ? 0x1c1d1f : PALE ? 0xd9dad7 : 0xd6d2c6, 9, 24);
+        // the clean floor carries C1's shadows: the same catcher, not fogged, so the long ones reach the back wall
+        const shade = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: DARK ? 0.6 : 0.42, fog: false }));
+        shade.rotation.x = -Math.PI / 2;
+        shade.position.y = 0.002;
+        shade.receiveShadow = true;
+        backG.add(shade);
+      }
+      if (CAD) {
+        floorGrid = new THREE.GridHelper(80, 320, 0xc9d3df, 0xdde3ea);
+        floorGrid.material.transparent = true;
+        floorGrid.material.opacity = 0.9 * (1 - skyFade);
+        floorGrid.position.y = 0.002;
+        backG.add(floorGrid);
+      }
+    } else {
+      const catcher = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.ShadowMaterial({ opacity: CAD ? 0.08 : 0.13 }));
+      catcher.position.set(0, 8, -0.62);
+      catcher.receiveShadow = true;
+      backG.add(catcher);
+      if (CAD) {
+        const grid = new THREE.GridHelper(60, 240, 0xd5dde7, 0xe3e8ee);
+        grid.rotation.x = Math.PI / 2;
+        grid.position.set(0, 0, -0.63);
+        backG.add(grid);
+      }
+    }
+  }
+
+  /* ---------- the rig ---------- */
+  const railG = new THREE.Group();
+  scene.add(railG);
+  function buildRail() {
+    railG.clear();
+    railG.position.set(0, L.railY, -0.42);
+    const len = SHOP ? L.W + 1.3 : L.W - 0.2;
+    part(box(len, 0.12, 0.09, 0.008), M.alu, 0, 0, 0, railG);
+    for (const sy of [-1, 1]) {
+      part(box(len - 0.02, 0.014, 0.01, 0.002), M.slot, 0, sy * 0.03, 0.043, railG);
+      part(box(len - 0.02, 0.005, 0.012, 0.001), M.alu, 0, sy * 0.03 + 0.0095, 0.044, railG);
+      part(box(len - 0.02, 0.005, 0.012, 0.001), M.alu, 0, sy * 0.03 - 0.0095, 0.044, railG);
+    }
+    for (const s of [-1, 1]) part(box(0.035, 0.13, 0.1, 0.008), M.black, (s * len) / 2, 0, 0, railG);
+    if (SHOP) {
+      const h = L.railY + 0.06;
+      for (const sx of [-1, 1]) {
+        const x = sx * (len / 2 + 0.06);
+        part(box(0.09, h, 0.09, 0.008), M.alu, x, -h / 2 + 0.06, 0, railG);
+        for (const sy of [-1, 1]) part(box(0.004, 0.012, 0.01, 0.001), M.slot, x + sx * 0.046, -h / 2 + 0.06 + sy * 0.6, 0, railG);
+        part(box(0.14, 0.03, 0.8, 0.006), M.black, x, -L.railY + 0.015, 0, railG);
+        for (const sz of [-1, 1]) {
+          const brace = part(box(0.045, 0.62, 0.045, 0.005), M.alu, x, -L.railY + 0.27, sz * 0.2, railG);
+          brace.rotation.x = sz * 0.72;
+        }
+        part(box(0.2, 0.2, 0.01, 0.004), M.black, x - sx * 0.05, -0.04, 0.05, railG);
+      }
+    }
+  }
+
+  const carG = new THREE.Group();
+  scene.add(carG);
+  part(box(0.48, 0.27, 0.03), M.black, 0, 0, 0.065, carG);
+  part(box(0.44, 0.23, 0.012), M.alu, 0, 0, 0.086, carG);
+  part(box(0.11, 0.25, 0.09, 0.01), M.alu, 0.04, 0, 0.13, carG);
+  const motor = part(cyl(0.055, 0.2), M.black, 0.04, 0.2, 0.03, carG);
+  motor.rotation.z = Math.PI / 2;
+  const cap = part(cyl(0.057, 0.035), M.alu, 0.155, 0.2, 0.03, carG);
+  cap.rotation.z = Math.PI / 2;
+  const wheels = [];
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      const w = part(cyl(0.032, 0.028, 18), M.black, sx * 0.15, sy * 0.088, 0.03, carG);
+      w.rotation.x = Math.PI / 2;
+      wheels.push(w);
+    }
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const b = part(cyl(0.011, 0.01, 10), M.bolt, sx * 0.19, sy * 0.085, 0.094, carG);
+    b.rotation.x = Math.PI / 2;
+  }
+  const dispCanvas = document.createElement('canvas');
+  dispCanvas.width = 256;
+  dispCanvas.height = 112;
+  const dispTex = new THREE.CanvasTexture(dispCanvas);
+  dispTex.colorSpace = THREE.SRGBColorSpace;
+  const disp = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.074), new THREE.MeshBasicMaterial({ map: dispTex, toneMapped: false }));
+  disp.position.set(-0.115, -0.01, 0.0935);
+  carG.add(disp);
+  function drawDisplay(made, shots) {
+    const x = dispCanvas.getContext('2d');
+    x.fillStyle = '#0c0d0f';
+    x.fillRect(0, 0, 256, 112);
+    x.fillStyle = 'rgba(255,70,50,.13)';
+    x.font = '700 64px Chivo, sans-serif';
+    x.textBaseline = 'middle';
+    x.fillText('88/88', 16, 60);
+    x.fillStyle = '#ff4b36';
+    x.shadowColor = 'rgba(255,60,40,.8)';
+    x.shadowBlur = 10;
+    x.fillText(`${String(made).padStart(2, '0')}/${String(shots).padStart(2, '0')}`, 16, 60);
+    x.shadowBlur = 0;
+    dispTex.needsUpdate = true;
+  }
+
+  const mast = part(box(0.05, 2.6, 0.05, 0.004), M.steel, 0.04, 0, -0.29, scene);
+  const hoopG = new THREE.Group();
+  scene.add(hoopG);
+  const BOARD = { w: 0.8, h: 0.5, cy: 0.19 };
+  part(box(BOARD.w, BOARD.h, 0.025, 0.02), M.acrylic, 0, BOARD.cy, -0.22, hoopG);
+  part(box(0.18, 0.14, 0.04), M.black, 0.04, 0.27, -0.255, hoopG);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const b = part(cyl(0.017, 0.012, 14), M.bolt, sx * 0.34, BOARD.cy + sy * 0.2, -0.204, hoopG);
+    b.rotation.x = Math.PI / 2;
+  }
+  part(box(0.14, 0.1, 0.012), M.rim, 0, 0.035, -0.202, hoopG);
+  part(box(0.07, 0.022, 0.03), M.rim, 0, 0, -0.19, hoopG);
+  const rim = part(new THREE.TorusGeometry(RR, 0.011, 14, 64), M.rim, 0, 0, 0, hoopG);
+  rim.rotation.x = Math.PI / 2;
+
+  // the net: strings as thin cylinders, a diamond mesh that stretches, bulges and trails
+  const NN = 16;
+  const NK = 5;
+  const netCount = NN * (NK - 1) * 2;
+  const net = new THREE.InstancedMesh(cyl(1, 1, 5), M.net, netCount);
+  net.castShadow = true;
+  hoopG.add(net);
+  const netV = { s: 0, v: 0, sw: 0, swv: 0 };
+  const netShow = { s: 0, sw: 0 }; // what is drawn: live, or a replayed frame
+  const _m = new THREE.Matrix4();
+  const _q = new THREE.Quaternion();
+  const _a = new THREE.Vector3();
+  const _b = new THREE.Vector3();
+  const _d = new THREE.Vector3();
+  const _up = new THREE.Vector3(0, 1, 0);
+  const _s = new THREE.Vector3();
+  function netPoint(k, i, out) {
+    const f = k / (NK - 1);
+    const th = ((i + 0.5 * k) / NN) * Math.PI * 2;
+    const r = (RR - (RR - 0.12) * f) * (1 + netShow.s * 0.28 * Math.sin(Math.PI * f));
+    out.set(Math.cos(th) * r + netShow.sw * f * f, -NET_D * f * (1 + netShow.s * 0.22), Math.sin(th) * r);
+  }
+  function updateNet() {
+    let n = 0;
+    for (let k = 0; k < NK - 1; k++)
+      for (let i = 0; i < NN; i++)
+        for (const j of [i, i - 1]) {
+          netPoint(k, i, _a);
+          netPoint(k + 1, (j + NN) % NN, _b);
+          _d.subVectors(_b, _a);
+          const len = _d.length();
+          _q.setFromUnitVectors(_up, _d.normalize());
+          _m.compose(_s.addVectors(_a, _b).multiplyScalar(0.5), _q, _d.set(0.0032, len, 0.0032));
+          net.setMatrixAt(n++, _m);
+        }
+    net.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ---------- balls ---------- */
+  const ballGeo = new THREE.SphereGeometry(BR, 48, 32);
+  const ballMap = ballTexture(renderer);
+  const balls = [];
+  let nextId = 1;
+  function newBall(x, y) {
+    const mat = new THREE.MeshStandardMaterial({ map: ballMap, roughness: 0.62, metalness: 0, transparent: true });
+    const mesh = new THREE.Mesh(ballGeo, mat);
+    mesh.castShadow = true;
+    scene.add(mesh);
+    const b = { id: nextId++, x, y, vx: 0, vy: 0, w: 0, rot: 0, state: 'held', plane: null, mesh, age: 0, op: 1 };
+    balls.push(b);
+    while (balls.filter((q) => q.state !== 'held').length > 6) kill(balls.find((q) => q.state !== 'held' && q.state !== 'fly'));
+    return b;
+  }
+  function kill(b) {
+    if (!b) return;
+    scene.remove(b.mesh);
+    b.mesh.material.dispose();
+    balls.splice(balls.indexOf(b), 1);
+  }
+
+  /* ---------- state ---------- */
+  const hx = axis(0, 7, 34);
+  const hy = axis(0, 3.5, 22);
+  const shake = { a: 0, v: 0 };
+  let tx = 0;
+  let ty = 0;
+  let simT = 0;
+  let made = 0;
+  let shots = 0;
+  let held = null;
+  let hist = [];
+  let mirror = null;
+  let interacted = false;
+  let nextAuto = 1.6;
+  const rackAt = { x: 0, y: 0, on: false };
+  let rackGoneAt = -9;
+  let textTop = Infinity; // px: on a phone the drawn paths stop above the text
+  let cannonAim = null; // C3: while the cannon is held the hoop waits where the chosen load will come down
+  let shot = null;
+  let showMaths = false;
+  let replay = null;
+  let lastReplay = -99;
+  const frames = [];
+  let sweep = CAD ? { t: -0.5, done: false } : null;
+  let visible = false;
+  let started = false;
+
+  function walls(b) {
+    const lo = -L.W / 2 + BR;
+    const hi = L.W / 2 - BR;
+    if (b.x < lo) { b.x = lo; b.vx = Math.abs(b.vx) * 0.6; }
+    if (b.x > hi) { b.x = hi; b.vx = -Math.abs(b.vx) * 0.6; }
+    if (b.y > L.H - BR) { b.y = L.H - BR; b.vy = -Math.abs(b.vy) * 0.5; }
+  }
+  // where a ball crosses a height on the way down, walls and ceiling included
+  function cross(b, plane) {
+    const q = { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
+    const h = 1 / 240;
+    for (let t = 0; t < 3; t += h) {
+      const py = q.y;
+      q.vy -= G * h;
+      q.x += q.vx * h;
+      q.y += q.vy * h;
+      walls(q);
+      if (q.vy < 0 && py >= plane && q.y < plane) return { x: q.x, t: t + h };
+      if (q.y < BR) return null;
+    }
+    return null;
+  }
+  function pathOf(b) {
+    const q = { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
+    const pts = [{ x: q.x, y: q.y }];
+    const h = 1 / 240;
+    for (let i = 1; i < 240 * 3; i++) {
+      q.vy -= G * h;
+      q.x += q.vx * h;
+      q.y += q.vy * h;
+      walls(q);
+      if (i % 4 === 0) pts.push({ x: q.x, y: q.y });
+      if (q.y <= BR) { pts.push({ x: q.x, y: BR }); break; }
+    }
+    return pts;
+  }
+  function choosePlane(b) {
+    const apex = b.vy > 0 ? b.y + (b.vy * b.vy) / (2 * G) : b.y;
+    let best = null;
+    for (const drop of [0.3, 0.55, 0.85, 1.2, 1.7, 2.4]) {
+      const plane = clamp(apex - drop, L.ymin, L.ymax);
+      const p = cross(b, plane);
+      if (!p) continue;
+      const x = clamp(p.x, L.xmin, L.xmax);
+      const short = Math.max(0, Math.abs(x - hx.p) - reachIn(p.t, hx), Math.abs(plane - hy.p) - reachIn(p.t, hy)) + Math.abs(x - p.x);
+      if (!best || short < best.short) best = { plane, short };
+      if (short === 0) break;
+    }
+    b.plane = best ? best.plane : null;
+  }
+
+  function release(b, vx, vy, extra = {}) {
+    const sp = Math.hypot(vx, vy);
+    const k = sp > 15 ? 15 / sp : 1;
+    b.vx = vx * k;
+    b.vy = vy * k;
+    b.w = -b.vx / BR * 0.35;
+    b.state = 'fly';
+    b.plane = null;
+    shots++;
+    drawDisplay(made, shots);
+    shot = { b, t0: simT, from: { x: b.x, y: b.y }, hoop0: { x: hx.p, y: hy.p }, miss: pathOf(b), made: false, tCatch: 0, x1: hx.p, fade: 1, ...extra };
+  }
+  function score(b, dx) {
+    b.state = 'made';
+    b.madeT = 0;
+    b.dx0 = dx;
+    made++;
+    drawDisplay(made, shots);
+    netV.v += 9;
+    shake.v += 0.5 * Math.sign(dx || 1);
+    cue.swish();
+    if (shot && shot.b === b) {
+      shot.made = true;
+      shot.tCatch = simT;
+      shot.x1 = hx.p;
+      shot.y1 = hy.p;
+      const travel = Math.abs(shot.x1 - shot.hoop0.x);
+      if (shot.fired) { if (!window.__noCatch) window.setTimeout(() => o.onCatch?.(b), shot.cannon ? 1500 : 900); } // headless clips stay on the shot
+      else if (!reduce && travel > 1.1 && (!shot.auto || simT - lastReplay > 9)) replay = { wait: 0.55, shot };
+    }
+  }
+
+  function controller() {
+    let best = null;
+    for (const b of balls) {
+      if (b.state !== 'fly') continue;
+      if (b.plane == null) choosePlane(b);
+      if (b.plane == null) continue;
+      const p = cross(b, b.plane);
+      if (!p) { b.plane = null; continue; }
+      if (!best || p.t < best.t) best = { x: p.x, t: p.t, plane: b.plane };
+    }
+    if (held && mirror != null) { tx = clamp(mirror, L.xmin, L.xmax); ty = L.ymax; }
+    else if (best) { tx = clamp(best.x, L.xmin, L.xmax); ty = best.plane; }
+    else if (cannonAim) { tx = clamp(cannonAim.x, L.xmin, L.xmax); ty = clamp(cannonAim.y, L.ymin, L.ymax); }
+  }
+
+  function stepBall(b, h) {
+    b.age += h;
+    if (b.state === 'held') return;
+    if (b.state === 'made') {
+      // a short rattle on the rim, then down through the net
+      b.madeT += h;
+      const t = b.madeT;
+      const rimY = hy.p;
+      if (t < 0.3) {
+        const f = t / 0.3;
+        b.x = hx.p + b.dx0 * Math.cos(t * 38) * (1 - f);
+        b.y = rimY - BR * 0.2 - f * f * (NET_D + BR * 0.4);
+        b.rot += 4 * h;
+      } else {
+        b.state = 'loose';
+        b.vx = hx.v * 0.35;
+        b.vy = -1.6;
+      }
+      return;
+    }
+    const py = b.y;
+    b.vy -= G * h;
+    b.x += b.vx * h;
+    b.y += b.vy * h;
+    walls(b);
+    if (cannon) cannon.collide(b, BR);
+    if (b.y < BR) {
+      b.y = BR;
+      if (b.vy < -0.8) b.vy = -b.vy * 0.55;
+      else b.vy = 0;
+      b.vx *= 0.985;
+      if (b.state === 'fly') b.state = 'loose';
+      b.w = -b.vx / BR;
+    }
+    b.rot += b.w * h;
+    if (b.state === 'fly' && b.vy < 0 && py >= hy.p && b.y < hy.p) {
+      const dx = b.x - hx.p;
+      if (Math.abs(dx) < RR - BR * 0.5) score(b, dx);
+      else if (Math.abs(dx) < RR + BR) {
+        b.y = hy.p + 0.002;
+        b.vy = Math.abs(b.vy) * 0.42;
+        b.vx += Math.sign(dx) * 1.3;
+        b.plane = null;
+        cue.pawl();
+      }
+    }
+    if (b.state === 'loose' && b.age > 7) b.op -= h * 2;
+  }
+
+  function simulate(dt) {
+    controller();
+    const refill = clamp((simT - rackGoneAt - 0.8) / 0.3, 0, 1);
+    rackBall.visible = rackAt.on && !held && refill > 0;
+    rackBall.scale.setScalar(Math.max(0.01, ease(refill)));
+    if (!held && !balls.some((b) => b.state === 'fly')) {
+      // when nobody throws, a ball comes in from the side the hoop is not on
+      if (!interacted && simT > nextAuto) autoThrow();
+    }
+    const n = 4;
+    const h = dt / n;
+    for (let i = 0; i < n; i++) {
+      simT += h;
+      const pv = hx.v;
+      stepAxis(hx, tx, h);
+      stepAxis(hy, ty, h);
+      const acc = (hx.v - pv) / h;
+      netV.swv += (-260 * netV.sw - 14 * netV.swv - acc * 0.012) * h;
+      netV.sw += netV.swv * h;
+      netV.v += (-180 * netV.s - 9 * netV.v) * h;
+      netV.s += netV.v * h;
+      shake.v += (-300 * shake.a - 10 * shake.v) * h;
+      shake.a += shake.v * h;
+      for (const b of balls.slice()) stepBall(b, h);
+    }
+    for (const b of balls.slice()) if (b.op <= 0) kill(b);
+    frames.push({ t: simT, hx: hx.p, hy: hy.p, sh: shake.a, ns: netV.s, sw: netV.sw, balls: balls.map((b) => ({ id: b.id, x: b.x, y: b.y, rot: b.rot })) });
+    while (frames.length && frames[0].t < simT - 5) frames.shift();
+    if (replay && replay.wait != null) {
+      replay.wait -= dt;
+      if (replay.wait <= 0) {
+        replay = { shot: replay.shot, t: Math.max(replay.shot.t0 - 0.1, replay.shot.tCatch - 0.85), end: replay.shot.tCatch + 0.4 };
+        lastReplay = simT;
+      }
+    }
+  }
+
+  let autoTurn = 0;
+  function autoThrow() {
+    nextAuto = simT + 6.5;
+    if (cannon && (!rackAt.on || autoTurn++ % 2 === 1)) {
+      cannon.demo();
+      return;
+    }
+    const fromLeft = rackAt.on || hx.p > 0;
+    const x0 = rackAt.on ? rackAt.x : fromLeft ? -L.W / 2 + 0.3 : L.W / 2 - 0.3;
+    const y0 = rackAt.on ? rackAt.y : 0.45;
+    if (rackAt.on) rackGoneAt = simT;
+    const dir = fromLeft ? 1 : -1;
+    const xT = rackAt.on ? clamp(x0 + 0.7 + Math.random() * 1.1, L.xmin, L.xmax) : x0 + dir * (0.9 + Math.random() * 0.9);
+    const apex = Math.min(L.H - 0.25, L.ymax + 0.55 + Math.random() * 0.4);
+    const yP = (L.ymin + L.ymax) / 2;
+    const vy = Math.sqrt(2 * G * (apex - y0));
+    const T = vy / G + Math.sqrt((2 * (apex - yP)) / G);
+    const b = newBall(x0, y0);
+    release(b, (xT - x0) / T, vy, { auto: true });
+  }
+
+  /* ---------- pointer ---------- */
+  const ray = new THREE.Raycaster();
+  const zPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  const _hit = new THREE.Vector3();
+  function toWorld(e) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, cam);
+    if (!ray.ray.intersectPlane(zPlane, _hit)) return null;
+    return { x: clamp(_hit.x, -L.W / 2 + BR, L.W / 2 - BR), y: clamp(_hit.y, BR, L.H - BR) };
+  }
+  // the whole section takes the throw, text included (no red text selection); only real controls keep their clicks
+  section.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !started || e.target.closest('a, button, input, label')) return;
+    if (e.pointerType === 'touch' && !e.target.closest('.rack')) return; // a thumb scrolls; the rack is the touch target
+    e.preventDefault();
+    if (replay) endReplay();
+    const p = toWorld(e);
+    if (!p) return;
+    interacted = true;
+    section.setPointerCapture(e.pointerId);
+    held = newBall(p.x, p.y);
+    hist = [{ x: p.x, y: p.y, t: performance.now() }];
+    mirror = -p.x;
+  });
+  section.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    lean.tx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    lean.ty = ((e.clientY - r.top) / r.height) * 2 - 1;
+    if (!held) return;
+    const p = toWorld(e);
+    if (!p) return;
+    held.x = p.x;
+    held.y = p.y;
+    mirror = -p.x;
+    const now = performance.now();
+    hist.push({ x: p.x, y: p.y, t: now });
+    while (hist.length > 2 && now - hist[0].t > 90) hist.shift();
+  });
+  const up = () => {
+    if (!held) return;
+    const a = hist[0];
+    const z = hist[hist.length - 1];
+    const dt = Math.max(0.016, (z.t - a.t) / 1000);
+    const b = held;
+    held = null;
+    mirror = null;
+    if (rackAt.on) rackGoneAt = simT;
+    release(b, (z.x - a.x) / dt, (z.y - a.y) / dt);
+  };
+  section.addEventListener('pointerup', up);
+  section.addEventListener('pointercancel', up);
+
+  /* ---------- replay ---------- */
+  function endReplay() {
+    replay = null;
+  }
+  function frameAt(t) {
+    let lo = 0;
+    let hi = frames.length - 1;
+    if (hi < 0) return null;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (frames[mid].t < t) lo = mid + 1;
+      else hi = mid;
+    }
+    const b = frames[lo];
+    const a = frames[Math.max(0, lo - 1)];
+    const f = b.t === a.t ? 1 : clamp((t - a.t) / (b.t - a.t), 0, 1);
+    const lerp = (p, q) => p + (q - p) * f;
+    const ids = new Map(a.balls.map((x) => [x.id, x]));
+    return {
+      hx: lerp(a.hx, b.hx), hy: lerp(a.hy, b.hy), sh: lerp(a.sh, b.sh), ns: lerp(a.ns, b.ns), sw: lerp(a.sw, b.sw),
+      balls: b.balls.map((q) => { const p = ids.get(q.id) || q; return { id: q.id, x: lerp(p.x, q.x), y: lerp(p.y, q.y), rot: lerp(p.rot, q.rot) }; }),
+    };
+  }
+
+  /* ---------- drawing ---------- */
+  function pose(s) {
+    carG.position.set(s.hx, L.railY, -0.42);
+    for (const w of wheels) w.rotation.y = -s.hx / 0.032;
+    hoopG.position.set(s.hx, s.hy, 0);
+    hoopG.rotation.z = s.sh * 0.05;
+    mast.position.set(s.hx + 0.04, s.hy + BOARD.cy + BOARD.h / 2 + 1.25, -0.29);
+    netShow.s = s.ns;
+    netShow.sw = s.sw;
+    updateNet();
+    const seen = new Set();
+    for (const q of s.balls) {
+      const b = balls.find((x) => x.id === q.id);
+      if (!b) continue;
+      seen.add(b);
+      b.mesh.visible = true;
+      b.mesh.position.set(q.x, q.y, 0);
+      b.mesh.rotation.z = q.rot;
+      b.mesh.material.opacity = clamp(b.op, 0, 1);
+    }
+    for (const b of balls) if (!seen.has(b)) b.mesh.visible = false;
+  }
+  const live = () => ({ hx: hx.p, hy: hy.p, sh: shake.a, ns: netV.s, sw: netV.sw, balls: balls.map((b) => ({ id: b.id, x: b.x, y: b.y, rot: b.rot })) });
+
+  const _v = new THREE.Vector3();
+  function scr(x, y, z = 0) {
+    _v.set(x, y, z).project(cam);
+    return [((_v.x + 1) / 2) * cw, ((1 - _v.y) / 2) * ch];
+  }
+  function overlay(dt) {
+    const dpr = Math.min(devicePixelRatio, 2);
+    g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g2.clearRect(0, 0, cw, ch);
+    g2.save();
+    if (textTop < ch) {
+      g2.beginPath();
+      g2.rect(0, 0, cw, textTop);
+      g2.clip();
+    }
+    const col = CAD ? BLUE : DARK ? PAPER : INK;
+    if (sweep && !sweep.done && !SHOP) {
+      const [sx] = scr(clip.constant, 0);
+      g2.fillStyle = `rgba(${BLUE},.9)`;
+      g2.fillRect(sx - 1, 0, 2, ch);
+    }
+    if (shot) {
+      if (shot.made && !replay) shot.fade = Math.max(0, shot.fade - dt / 3.2);
+      else if (!shot.made && shot.b.state !== 'fly') shot.fade = Math.max(0, shot.fade - dt / 1.5);
+      const a = replay ? 1 : Math.min(1, shot.fade * 1.6);
+      if (a > 0) drawShot(shot, a, col);
+    }
+    if (showMaths) for (const b of balls) if (b.state === 'fly' && b.plane != null) {
+      const p = pathOf(b);
+      g2.strokeStyle = 'rgba(217,40,30,.9)';
+      g2.lineWidth = 1.5;
+      g2.setLineDash([]);
+      g2.beginPath();
+      p.forEach((q, i) => { const [x, y] = scr(q.x, q.y); i ? g2.lineTo(x, y) : g2.moveTo(x, y); });
+      g2.stroke();
+    }
+    if (replay && replay.t != null) {
+      const label = `Replay  ·  1/4 speed  ·  +${Math.max(0, replay.t - replay.shot.t0).toFixed(3)} s`;
+      g2.font = '600 13px Chivo, sans-serif';
+      const w = g2.measureText(label).width + 40;
+      const x = cw / 2 - w / 2;
+      const y = L.phone ? ch * 0.2 : scr(0, L.railY - 0.32)[1];
+      g2.fillStyle = 'rgba(21,22,26,.88)';
+      g2.beginPath();
+      g2.roundRect(x, y, w, 30, 15);
+      g2.fill();
+      g2.fillStyle = '#ff4b36';
+      g2.beginPath();
+      g2.arc(x + 17, y + 15, 4, 0, Math.PI * 2);
+      g2.fill();
+      g2.fillStyle = '#e8e9e6';
+      g2.textBaseline = 'middle';
+      g2.fillText(label, x + 28, y + 15.5);
+    }
+    g2.restore();
+    cannon?.draw(g2, scr, label, col, cw);
+  }
+  // over the workshop photo a label sits on a small paper backing so it stays readable
+  function label(t, x, y, a, col) {
+    if (SHOP) {
+      const w = g2.measureText(t).width + 16;
+      g2.fillStyle = DARK ? `rgba(21,22,26,${0.7 * a})` : `rgba(232,233,230,${0.86 * a})`;
+      g2.beginPath();
+      g2.roundRect(x - w / 2, y - 14, w, 20, 4);
+      g2.fill();
+    }
+    g2.fillStyle = `rgba(${col},${a})`;
+    g2.fillText(t, x, y);
+  }
+  function drawShot(s, a, col) {
+    g2.save();
+    g2.lineWidth = 1.5;
+    g2.font = '600 12px Chivo, sans-serif';
+    g2.letterSpacing = '0.06em';
+    g2.textBaseline = 'alphabetic';
+    // the path the ball was on
+    g2.strokeStyle = `rgba(${col},${0.55 * a})`;
+    g2.setLineDash([5, 6]);
+    g2.beginPath();
+    s.miss.forEach((q, i) => { const [x, y] = scr(q.x, q.y); i ? g2.lineTo(x, y) : g2.moveTo(x, y); });
+    g2.stroke();
+    const end = s.miss[s.miss.length - 1];
+    const [ex, ey] = scr(end.x, end.y);
+    g2.setLineDash([]);
+    g2.beginPath();
+    g2.moveTo(ex - 6, ey - 6); g2.lineTo(ex + 6, ey + 6);
+    g2.moveTo(ex + 6, ey - 6); g2.lineTo(ex - 6, ey + 6);
+    g2.stroke();
+    // where the hoop was when you let go
+    const h0 = s.hoop0;
+    const [bx0, by0] = scr(h0.x - BOARD.w / 2, h0.y + BOARD.cy + BOARD.h / 2, -0.21);
+    const [bx1, by1] = scr(h0.x + BOARD.w / 2, h0.y + BOARD.cy - BOARD.h / 2, -0.21);
+    const [r0x, ry] = scr(h0.x - RR, h0.y);
+    const [r1x] = scr(h0.x + RR, h0.y);
+    g2.strokeStyle = `rgba(${col},${0.5 * a})`;
+    g2.setLineDash([4, 4]);
+    g2.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
+    g2.beginPath();
+    g2.ellipse((r0x + r1x) / 2, ry, (r1x - r0x) / 2, Math.max(2, (r1x - r0x) * 0.12), 0, 0, Math.PI * 2);
+    g2.stroke();
+    g2.setLineDash([]);
+    g2.textAlign = 'center';
+    label('HOOP WHEN YOU LET GO', (bx0 + bx1) / 2, by0 - 8, 0.85 * a, col);
+    // how far it went to get there
+    const x1 = s.made ? s.x1 : hx.p;
+    const yD = L.railY - 0.2;
+    const [dx0, dy] = scr(h0.x, yD, -0.3);
+    const [dx1] = scr(x1, yD, -0.3);
+    if (Math.abs(dx1 - dx0) > 8) {
+      g2.strokeStyle = `rgba(${col},${0.85 * a})`;
+      g2.beginPath();
+      g2.moveTo(dx0, dy); g2.lineTo(dx1, dy);
+      const dir = Math.sign(dx1 - dx0);
+      if (CAD) {
+        for (const [x, d] of [[dx0, -dir], [dx1, dir]]) { g2.moveTo(x - d * 7, dy - 3.5); g2.lineTo(x, dy); g2.lineTo(x - d * 7, dy + 3.5); }
+      } else {
+        g2.moveTo(dx0, dy - 6); g2.lineTo(dx0, dy + 6);
+        g2.moveTo(dx1, dy - 6); g2.lineTo(dx1, dy + 6);
+      }
+      g2.stroke();
+      const m = Math.abs(x1 - h0.x);
+      const t = s.made ? `${m.toFixed(2)} M IN ${(s.tCatch - s.t0).toFixed(2)} S` : `${m.toFixed(2)} M`;
+      label(t, (dx0 + dx1) / 2, dy - 9, a, col);
+    }
+    g2.restore();
+  }
+
+  /* ---------- frame ---------- */
+  function resize() {
+    const r = section.getBoundingClientRect();
+    cw = Math.max(1, r.width);
+    ch = Math.max(1, r.height);
+    renderer.setSize(cw, ch, false);
+    const dpr = Math.min(devicePixelRatio, 2);
+    over.width = Math.round(cw * dpr);
+    over.height = Math.round(ch * dpr);
+    layout();
+    placeCamera();
+    fitAboveText();
+    placeLights();
+    buildBack();
+    buildRail();
+    if (lamp) {
+      if (DARK) {
+        lamp.position.set(0.8, L.H + 2.4, 3.4);
+        lamp.target.position.set(0.3, L.railY - 1.2, -0.3);
+      } else {
+        lamp.position.set(0.6, L.H + 2.6, 2.4);
+        lamp.target.position.set(0.3, L.H * 0.4, -0.7);
+      }
+    }
+    if (!started) {
+      hx.p = tx = L.homeX;
+      hy.p = ty = L.homeY;
+    }
+    hx.p = clamp(hx.p, L.xmin, L.xmax);
+    tx = clamp(tx, L.xmin, L.xmax);
+  }
+  /* ---------- phone: the hoop's lowest catch stays clear of the heading; on a short screen the rail moves up ---------- */
+  function fitAboveText() {
+    const tag = section.querySelector('.miss__tag');
+    if (tag) tag.style.top = '';
+    const fr = L.phone && o.bottom?.firstElementChild?.getBoundingClientRect();
+    if (!fr) return;
+    const sr = section.getBoundingClientRect();
+    cam.position.copy(camBase);
+    cam.lookAt(lookBase);
+    cam.updateMatrixWorld();
+    // a portrait tablet still shows the "Drag anywhere" placard (a phone hides it): it goes just above the heading,
+    // and the hoop's lowest catch is kept above the placard too, so the hoop never passes behind it
+    let top = fr.top;
+    if (tag?.offsetParent) {
+      const y = fr.top - sr.top - tag.offsetHeight - 16;
+      tag.style.top = `${y}px`;
+      top = sr.top + y;
+    }
+    const t = toWorld({ clientX: sr.left + sr.width / 2, clientY: top });
+    if (!t) return;
+    L.ymin = Math.max(L.ymin, t.y + 0.62); // the rim this far above the text leaves the net clear of it
+    if (L.ymax < L.ymin + 0.5) {
+      L.railY = Math.min(L.H - 0.62, L.ymin + 0.5 + 0.95);
+      L.ymax = L.railY - 0.95;
+    }
+    L.ymin = Math.min(L.ymin, L.ymax - 0.25);
+    L.homeY = L.ymax - 0.1;
+  }
+
+  /* ---------- phone: the rack above the text is the touch target, as on the real site ---------- */
+  const rackBall = new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({ map: ballMap, roughness: 0.62, metalness: 0 }));
+  rackBall.castShadow = true;
+  rackBall.visible = false;
+  scene.add(rackBall);
+  function placeRack() {
+    const sr = section.getBoundingClientRect();
+    const fr = o.bottom?.firstElementChild?.getBoundingClientRect();
+    textTop = L.phone && fr ? fr.top - sr.top - 8 : Infinity;
+    if (!o.rack) return;
+    o.rack.style.bottom = L.phone && fr ? `${Math.max(0, sr.bottom - fr.top + 14)}px` : '';
+    const rr = o.rack.getBoundingClientRect();
+    // the ray below needs the camera at rest (the frame adds the lean and the replay focus later)
+    cam.position.copy(camBase);
+    cam.lookAt(lookBase);
+    cam.updateMatrixWorld();
+    rackAt.on = L.phone && rr.width > 0 && getComputedStyle(o.rack).display !== 'none';
+    const p = rackAt.on && toWorld({ clientX: rr.left + rr.width / 2, clientY: rr.top + rr.height / 2 });
+    if (p) {
+      rackAt.x = p.x;
+      rackAt.y = p.y;
+      rackBall.position.set(p.x, p.y, 0);
+    }
+  }
+  /* ---------- C3: the Fire cartridge is a blank-powered ball cannon (cannon-look.ts) ---------- */
+  const cannon = o.fire && variant === 'C3'
+    ? mountCannon({
+        THREE, scene, L, M, rbox, part, brushedMap, ballGeo, ballMap, toWorld, pathOf,
+        section, button: o.fire, fireBox: o.fire.parentElement, hint: o.hint, head: o.head,
+        rest: () => { cam.position.copy(camBase); cam.lookAt(lookBase); cam.updateMatrixWorld(); },
+        launch: (x, y, vx, vy, auto) => {
+          if (!auto) { interacted = true; if (replay) endReplay(); }
+          const b = newBall(x, y);
+          b.cannon = true;
+          release(b, vx, vy, auto ? { auto: true, cannon: true } : { fired: true, cannon: true });
+        },
+        reach: (t) => reachIn(t, hx),
+        scr,
+        aim: (x) => { cannonAim = x; },
+      })
+    : null;
+  new ResizeObserver(() => { resize(); placeRack(); cannon?.place(); }).observe(section);
+  resize();
+  placeRack();
+  cannon?.place();
+  drawDisplay(0, 0);
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.35 }).observe(section);
+
+  let last = performance.now();
+  let manual = false; // headless captures step the frames by hand
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    if (!visible || manual) return;
+    tick(dt);
+  }
+  function tick(dt) {
+    started = true;
+    if (sweep && !sweep.done) {
+      sweep.t += dt / 2.6;
+      const f = ease(clamp(sweep.t, 0, 1));
+      clip.constant = -L.W / 2 - 0.5 + f * (L.W + 1);
+      if (sweep.t >= 1) sweep.done = true;
+    } else if (CAD) {
+      cadLine.opacity = Math.max(SHOP ? 0.0 : 0.16, cadLine.opacity - dt * 0.6);
+      clip.constant = 99;
+      if (SHOP && skyFade < 1) {
+        // the drawing is metal now: the workshop comes up around it
+        skyFade = Math.min(1, skyFade + dt / 1.6);
+        const f = ease(skyFade);
+        if (sky) {
+          sky.material.transparent = true;
+          sky.material.opacity = f;
+        }
+        if (floorGrid) floorGrid.material.opacity = 0.9 * (1 - f);
+        if (scrim) scrim.material.opacity = f;
+      }
+    }
+    if (replay && replay.t != null) {
+      replay.t += dt * 0.25;
+      if (replay.t >= replay.end) endReplay();
+    }
+    const replaying = replay && replay.t != null;
+    if (!replaying && (!sweep || sweep.t > 0.45)) simulate(dt);
+    pose(replaying ? frameAt(replay.t) || live() : live());
+    cannon?.update(dt);
+    // camera: a lean with the pointer in the shop, a close-up during the replay
+    const want = replaying ? 1 : 0;
+    focus.k += (want - focus.k) * Math.min(1, dt * 4);
+    if (replaying) {
+      const s = replay.shot;
+      // both ends of the race in frame, the catch in the upper part, clear of the heading
+      focus.x = (s.hoop0.x + s.x1) / 2;
+      focus.z = Math.min(SHOP ? 0.16 : 0.35, Math.max(0, 1 - (Math.abs(s.x1 - s.hoop0.x) + 2.2) / L.W));
+      focus.y = SHOP ? s.y1 - 0.15 : s.y1 - 0.12 * L.H * (1 - focus.z);
+    }
+    lean.x += (lean.tx - lean.x) * Math.min(1, dt * 3);
+    lean.y += (lean.ty - lean.y) * Math.min(1, dt * 3);
+    const k = ease(clamp(focus.k, 0, 1));
+    {
+      const lx = look === 'shop' && !reduce ? lean.x * 0.8 : 0;
+      const ly = look === 'shop' && !reduce ? -lean.y * 0.35 : 0;
+      const dz = k * focus.z;
+      cam.position.set(camBase.x + lx + (focus.x - lookBase.x) * k, camBase.y + ly + (focus.y - lookBase.y) * k, camBase.z * (1 - dz));
+      _b.set(lookBase.x + (focus.x - lookBase.x) * k, lookBase.y + (focus.y - lookBase.y) * k, lookBase.z);
+      cam.lookAt(_b);
+    }
+    renderer.render(scene, cam);
+    const ins = cannon?.inset(cw, ch);
+    if (ins) {
+      const au = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setScissorTest(true);
+      renderer.setViewport(ins.x, ch - ins.y - ins.full, ins.w, ins.full);
+      renderer.setScissor(ins.x, ch - ins.y - ins.h, ins.w, ins.h);
+      renderer.render(scene, ins.cam);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, cw, ch);
+      renderer.shadowMap.autoUpdate = au;
+    }
+    overlay(dt);
+  }
+  requestAnimationFrame(frame);
+
+  // debug hooks for the headless screenshots
+  window.__proto = {
+    throwFrom: (x, y, vx, vy) => { interacted = true; const b = newBall(x, y); release(b, vx, vy); },
+    auto: () => autoThrow(),
+    quiet: () => { interacted = true; },
+    manual: (v) => { manual = v; },
+    advance: (dt, n = 1) => { for (let i = 0; i < n; i++) tick(dt); },
+    dbg: () => ({ hx: +hx.p.toFixed(2), hy: +hy.p.toFixed(2), tx: +tx.toFixed(2), ty: +ty.toFixed(2), balls: balls.map((b) => [b.state, +b.x.toFixed(2), +b.y.toFixed(2), +b.vx.toFixed(1), +b.vy.toFixed(1), b.plane && +b.plane.toFixed(2)]) }),
+    state: () => ({ L, hx: hx.p, hy: hy.p, made, shots, replay: !!replay, balls: balls.map((b) => b.state) }),
+    rack: () => ({ ...rackAt, vis: rackBall.visible, scr: scr(rackBall.position.x, rackBall.position.y), cam: cam.position.toArray().map((v) => +v.toFixed(3)), base: camBase.toArray().map((v) => +v.toFixed(3)), lean: [lean.x, lean.y], textTop }),
+  };
+
+  return {
+    fire(x, y, charge) {
+      if (cannon) {
+        cannon.press();
+        cannon.letGo();
+        return;
+      }
+      const r = section.getBoundingClientRect();
+      const p = toWorld({ clientX: r.left + x, clientY: r.top + y }) || { x: L.W / 2 - 0.4, y: 0.5 };
+      const b = newBall(p.x, p.y);
+      interacted = true;
+      release(b, -(2.5 + charge * 2.5), 6.5 + charge * 2.5, { fired: true });
+    },
+    stats: () => ({ made, shots }),
+    maths(on) { showMaths = on; },
+  };
+}
+
+/* A soft-box studio for the metal to reflect: a dim room with one large panel up and to the left,
+ * a strip on the right and a low fill, so edges catch light the way they do in product photos. */
+function studio(renderer) {
+  const s = new THREE.Scene();
+  const room = new THREE.Mesh(new THREE.BoxGeometry(24, 14, 24), new THREE.MeshBasicMaterial({ color: 0x45474b, side: THREE.BackSide }));
+  room.position.y = 5;
+  s.add(room);
+  const panel = (w, h, x, y, z, k) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    m.material.color.setScalar(k);
+    m.position.set(x, y, z);
+    m.lookAt(0, 2, 0);
+    s.add(m);
+  };
+  panel(9, 3.5, -5, 10, 4, 6);
+  panel(2, 9, 10, 4, 1, 3);
+  panel(16, 2.4, 0, 6.5, 11, 3.2);
+  panel(16, 1.2, 0, 1.2, 11, 0.9);
+  panel(5, 5, 2, 7, -10, 1.2);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = pm.fromScene(s, 0.035).texture;
+  pm.dispose();
+  return env;
+}
+
+export function grain(amount) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 26000; i++) {
+    const v = 255 - Math.random() * 255 * amount * 2;
+    x.fillStyle = `rgb(${v},${v},${v})`;
+    x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 6);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function ballTexture(renderer) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#d9581f';
+  x.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 30000; i++) {
+    x.fillStyle = Math.random() < 0.5 ? 'rgba(110,35,8,.12)' : 'rgba(255,170,120,.1)';
+    x.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2);
+  }
+  x.strokeStyle = '#1a110c';
+  x.lineWidth = 7;
+  x.beginPath();
+  x.moveTo(0, 256);
+  x.lineTo(1024, 256);
+  for (const u of [256, 768]) { x.moveTo(u, 0); x.lineTo(u, 512); }
+  x.stroke();
+  for (const sgn of [-1, 1]) {
+    x.beginPath();
+    for (let u = 0; u <= 1024; u += 4) {
+      const v = 256 + sgn * (150 + 70 * Math.cos((u / 1024) * Math.PI * 4));
+      u ? x.lineTo(u, v) : x.moveTo(u, v);
+    }
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+/* A box with rounded, bevelled edges so the edges catch the light the way machined parts do. */
+export function rbox(w, h, d, r = 0.006) {
+  const b = Math.min(r, d / 3, w / 4, h / 4);
+  const iw = w - 2 * b;
+  const ih = h - 2 * b;
+  const rr = Math.min(b, iw / 4, ih / 4);
+  const x = -iw / 2;
+  const y = -ih / 2;
+  const s = new THREE.Shape();
+  s.moveTo(x + rr, y);
+  s.lineTo(x + iw - rr, y);
+  s.quadraticCurveTo(x + iw, y, x + iw, y + rr);
+  s.lineTo(x + iw, y + ih - rr);
+  s.quadraticCurveTo(x + iw, y + ih, x + iw - rr, y + ih);
+  s.lineTo(x + rr, y + ih);
+  s.quadraticCurveTo(x, y + ih, x, y + ih - rr);
+  s.lineTo(x, y + rr);
+  s.quadraticCurveTo(x, y, x + rr, y);
+  const depth = Math.max(0.0005, d - 2 * b);
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 3 });
+  g.translate(0, 0, -depth / 2);
+  g.computeVertexNormals();
+  g.userData.size = [w, h, d];
+  return g;
+}
+
+/* Horizontal brushing as a roughness map: rows of slightly different roughness, a few scratches. */
+export function brushedMap() {
+  const c = document.createElement('canvas');
+  c.width = 8;
+  c.height = 1024;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 1024; i++) {
+    const v = 70 + Math.random() * 45 + (Math.random() < 0.03 ? -30 : 0);
+    x.fillStyle = `rgb(${v},${v},${v})`;
+    x.fillRect(0, i, 8, 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 12);
+  return t;
+}

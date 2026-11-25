@@ -1,0 +1,3 @@
+/* PROTOTYPE, throw away (branch prototype/hoop-looks). The pantograph on its bench (panto-look.ts):
+   the "Draw on the pad" placard is placed by the script on the bench just in front of the pad, centred on it. */
+.panto3d .idea__tag--pad { bottom: auto; transform: translateX(-50%); }
