@@ -83,7 +83,19 @@ export function mountHoopLooks(variant, o) {
   // the workshop: a panorama projected onto a ground plane, softened like an out-of-focus background
   let sky = null;
   let skyFade = CAD ? 0 : 1;
-  if (SHOP) {
+  const SOFTEN = {
+    0: 'blur(2.2px) contrast(0.88) brightness(1.05) saturate(0.88)',
+    1: 'blur(5px) grayscale(0.7) contrast(0.5) brightness(1.22)',
+    2: 'blur(4px) grayscale(0.5) contrast(0.85) brightness(0.3)',
+    3: 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)',
+    4: 'blur(5px) grayscale(0.85) contrast(0.5) brightness(1.22)',
+    5: 'blur(4.5px) grayscale(0.55) contrast(0.85) brightness(0.3)',
+  };
+  // SPIKE: ?splat[=bedroom|garage][&res=0.5][&sharp] puts a Gaussian-splat scan (Spark, its public sample scans) behind the rig instead of the panorama
+  const SPLAT = SHOP ? new URLSearchParams(location.search).get('splat') : null;
+  const meter = SPLAT !== null || new URLSearchParams(location.search).has('fps') ? fpsMeter(SPLAT) : null;
+  if (SPLAT !== null) mountSplat(SPLAT);
+  if (SHOP && SPLAT === null) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -91,14 +103,7 @@ export function mountHoopLooks(variant, o) {
       c.width = img.width;
       c.height = img.height;
       const x = c.getContext('2d');
-      x.filter = {
-        0: 'blur(2.2px) contrast(0.88) brightness(1.05) saturate(0.88)',
-        1: 'blur(5px) grayscale(0.7) contrast(0.5) brightness(1.22)',
-        2: 'blur(4px) grayscale(0.5) contrast(0.85) brightness(0.3)',
-        3: 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)',
-        4: 'blur(5px) grayscale(0.85) contrast(0.5) brightness(1.22)',
-        5: 'blur(4.5px) grayscale(0.55) contrast(0.85) brightness(0.3)',
-      }[BG];
+      x.filter = SOFTEN[BG];
       x.drawImage(img, 0, 0);
       x.filter = 'none';
       if (PALE) {
@@ -119,6 +124,64 @@ export function mountHoopLooks(variant, o) {
       scene.add(sky);
     };
     img.src = PANO('workshop');
+  }
+  function mountSplat(name) {
+    // a room is placed with its capture centre on the rig's camera: a scan only looks right from near where it was filmed
+    const scans = {
+      bedroom: { url: 'https://storage.googleapis.com/forge-dev-public/painted_bedroom.spz', mb: 7.8, s: 1.4 }, // World Labs sample (AI-made room)
+      garage: { url: 'https://huggingface.co/aleatorydialogue/trained_splats/resolve/main/garage.splat', mb: 12.8, s: 1 }, // Apache-2.0 phone-style capture
+    };
+    const scan = scans[name] ?? scans.bedroom;
+    const res = Number(new URLSearchParams(location.search).get('res')) || 1; // ?res=0.5 draws the scan at half resolution
+    const t0 = performance.now();
+    // Spark needs three 0.180 (0.170 fails: no THREE.Timer), so the scan gets its own renderer on a canvas behind the
+    // rig's transparent one, drawn with the rig's camera each frame: always behind the rig, which a backdrop is anyway
+    const bg = document.createElement('canvas');
+    bg.className = 'miss__rig';
+    bg.style.pointerEvents = 'none';
+    // softened like the panorama (an out-of-focus background) unless ?sharp
+    if (!new URLSearchParams(location.search).has('sharp')) bg.style.filter = SOFTEN[BG];
+    canvas.before(bg);
+    Promise.all([import('https://esm.sh/three@0.180.0'), import('https://esm.sh/@sparkjsdev/spark@2.4.0?deps=three@0.180.0')])
+      .then(async ([T, { SparkRenderer, SplatMesh }]) => {
+        const tCode = performance.now();
+        const r = new T.WebGLRenderer({ canvas: bg, antialias: false });
+        r.setPixelRatio(Math.min(devicePixelRatio, 2) * res);
+        const s = new T.Scene();
+        s.add(new SparkRenderer({ renderer: r }));
+        const m = new SplatMesh({ url: scan.url });
+        m.quaternion.set(1, 0, 0, 0); // the scans are stored upside down (camera convention)
+        m.scale.setScalar(scan.s);
+        s.add(m);
+        splat = { r, s, m, c: new T.PerspectiveCamera(), w: 0, h: 0, pose: '', settle: 0 };
+        await m.initialized;
+        window.__splat = { m, box: m.getBoundingBox() };
+        meter?.note(`code ${((tCode - t0) / 1000).toFixed(1)} s, scan ${scan.mb} MB, ready at ${((performance.now() - t0) / 1000).toFixed(1)} s${res !== 1 ? `, res ${res}` : ''}`);
+      })
+      .catch((e) => meter?.note(`failed: ${e.message}`));
+  }
+  let splat = null;
+  function drawSplat() {
+    if (!splat) return;
+    const { r, s, c, m } = splat;
+    if (splat.w !== cw || splat.h !== ch) {
+      r.setSize(cw, ch, false);
+      m.position.copy(camBase);
+      splat.w = cw;
+      splat.h = ch;
+    }
+    // the scan is still: draw it only while the camera moves, and for a second after so the depth sort can settle
+    const pose = cam.position.toArray().concat(cam.quaternion.toArray(), cam.fov, cw, ch).map((v) => v.toFixed(4)).join();
+    if (pose !== splat.pose) {
+      splat.pose = pose;
+      splat.settle = 60;
+    }
+    if (splat.settle-- <= 0) return;
+    c.position.copy(cam.position);
+    c.quaternion.copy(cam.quaternion);
+    Object.assign(c, { fov: cam.fov, aspect: cam.aspect, near: cam.near, far: cam.far });
+    c.updateProjectionMatrix();
+    r.render(s, c);
   }
 
   /* ---------- layout (metres) ---------- */
@@ -1023,6 +1086,7 @@ export function mountHoopLooks(variant, o) {
     last = now;
     if (!visible || manual) return;
     tick(dt);
+    meter?.frame(now);
   }
   function tick(dt) {
     started = true;
@@ -1075,6 +1139,7 @@ export function mountHoopLooks(variant, o) {
       _b.set(lookBase.x + (focus.x - lookBase.x) * k, lookBase.y + (focus.y - lookBase.y) * k, lookBase.z);
       cam.lookAt(_b);
     }
+    drawSplat();
     renderer.render(scene, cam);
     const ins = cannon?.inset(cw, ch);
     if (ins) {
@@ -1145,6 +1210,30 @@ function studio(renderer) {
   const env = pm.fromScene(s, 0.035).texture;
   pm.dispose();
   return env;
+}
+
+// SPIKE: frames per second of the hoop over the last second, and how the splat scan loaded, in the corner of the screen (readable on a phone)
+function fpsMeter(name) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;padding:4px 8px;border-radius:4px;background:rgba(0,0,0,.72);color:#fff;font:12px/1.4 ui-monospace,monospace;pointer-events:none';
+  document.body.append(el);
+  let n = 0;
+  let since = performance.now();
+  let fps = '…';
+  let note = name === null ? 'no splat (panorama)' : `splat ${name || 'forge'}: loading`;
+  const show = () => { el.textContent = `${fps} fps · ${note}`; };
+  show();
+  return {
+    frame(now) {
+      n++;
+      if (now - since < 1000) return;
+      fps = Math.round((n * 1000) / (now - since));
+      n = 0;
+      since = now;
+      show();
+    },
+    note(t) { note = `splat ${name || 'forge'}: ${t}`; show(); },
+  };
 }
 
 export function grain(amount) {
