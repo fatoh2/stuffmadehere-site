@@ -764,7 +764,7 @@ export function mountHoopLooks(variant, o) {
     interacted = true;
     section.setPointerCapture(e.pointerId);
     held = newBall(p.x, p.y);
-    hist = [{ x: p.x, y: p.y, t: performance.now() }];
+    hist = [{ x: p.x, y: p.y, t: e.timeStamp }];
     mirror = -p.x;
   });
   section.addEventListener('pointermove', (e) => {
@@ -772,14 +772,18 @@ export function mountHoopLooks(variant, o) {
     lean.tx = ((e.clientX - r.left) / r.width) * 2 - 1;
     lean.ty = ((e.clientY - r.top) / r.height) * 2 - 1;
     if (!held) return;
-    const p = toWorld(e);
-    if (!p) return;
+    // each sample is stamped with when the pointer was there, not when the page got to it: on a busy page a flick
+    // arrives in one late bunch (the in-between points grouped), and handling-time stamps made the throw weak or wild
+    const grouped = e.getCoalescedEvents?.() ?? [];
+    for (const c of grouped.length ? grouped : [e]) {
+      const q = toWorld(c);
+      if (q) hist.push({ x: q.x, y: q.y, t: c.timeStamp });
+    }
+    const p = hist[hist.length - 1];
     held.x = p.x;
     held.y = p.y;
     mirror = -p.x;
-    const now = performance.now();
-    hist.push({ x: p.x, y: p.y, t: now });
-    while (hist.length > 2 && now - hist[0].t > 90) hist.shift();
+    while (hist.length > 2 && e.timeStamp - hist[0].t > 90) hist.shift();
   });
   const up = () => {
     if (!held) return;

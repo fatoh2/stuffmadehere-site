@@ -8,10 +8,10 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(s
 
 mountReveal();
 
-// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev only
-const variant = import.meta.env.DEV ? (new URLSearchParams(location.search).get('variant') ?? 'A') : 'A';
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev and preview builds only
+const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=reel,lock mounts just those C3 parts (faster to test); the rest stay as today
-const only = import.meta.env.DEV ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 if (variant === 'C3') void import('./prototype/log-look.css');
 const servo = mountServo(document.getElementById('servoPanel'), ['top', 'reel', 'frames', 'watch']);

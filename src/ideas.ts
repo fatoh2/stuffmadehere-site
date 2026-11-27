@@ -17,14 +17,15 @@ const $$ = <T extends HTMLElement>(sel: string): T[] => Array.from(document.quer
 
 mountReveal();
 
-// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev only
-const variant = import.meta.env.DEV ? (new URLSearchParams(location.search).get('variant') ?? 'A') : 'A';
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev and preview builds only
+const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=flap,table mounts just those C3 machines (faster to test); the rest stay as today
-const only = import.meta.env.DEV ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 if (variant === 'C3') void import('./prototype/ideas-look.css');
-// resolved at run time, so a look that is missing or broken falls back to today's machine instead of breaking the page
-const look = (name: string): Promise<any> => import(/* @vite-ignore */ `./prototype/${name}-look.ts`); // eslint-disable-line @typescript-eslint/no-explicit-any
+// each look is its own chunk, loaded on demand; a look that is missing or broken falls back to today's machine instead of breaking the page
+const looks = import.meta.glob('./prototype/*-look.ts');
+const look = (name: string): Promise<any> => looks[`./prototype/${name}-look.ts`]?.() ?? Promise.reject(new Error(`no ${name} look`)); // eslint-disable-line @typescript-eslint/no-explicit-any
 /** PROTOTYPE: mount the C3 look of a machine, its flat version hidden until the look's module arrives;
  *  today's machine after 8 s if it never does (or if it fails to load) */
 function proto<T>(key: string, section: HTMLElement, load: () => Promise<() => T>, flat: () => T): Promise<T> {

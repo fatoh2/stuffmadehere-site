@@ -794,6 +794,7 @@ html:not(.js) .lock__list a { font-size: var(--step-small); font-family: var(--f
 
 /* PROTOTYPE (branch prototype/hoop-looks): the hero in C3: the name milled on a router's bed, drawn behind the page */
 .hero.proto-bay { background: none; }
+.proto-hero-wait .hero__mark { visibility: hidden; } /* until the 3D router's first picture (vite.config.ts, main.ts) */
 .hero.proto-bay > :not(.bay) { position: relative; z-index: 1; }
 .hero.proto-bay .replay { position: absolute; }
 .hero.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }

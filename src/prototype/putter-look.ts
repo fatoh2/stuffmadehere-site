@@ -466,7 +466,8 @@ export function mountPutterLook(o) {
   let shots = 0;
   let level = 0;
   let wait = 0;
-  let idleAt = performance.now() + 3500;
+  let touched = false; // once the visitor has putted, the robot stops putting by itself
+  let idleWait = 3.5; // seconds the ball sits on the tee, on screen, before the robot shows a putt itself
   let drag = null;
   let flagShake = 0;
   let lineA = 0; // how much the lines on the turf show
@@ -618,6 +619,21 @@ export function mountPutterLook(o) {
     if (t >= Math.max(FEED_T, rs.moved ? 1.1 : 0.85) + 0.1) finishReset();
   }
 
+  // the visitor's press wins: the robot's own putt stops, a finished putt's reset jumps to its end, the ball is on the tee
+  function takeOver() {
+    touched = true;
+    if (st?.demo && ['turn', 'back', 'down', 'roll'].includes(phase)) {
+      shots--; // the cancelled demo putt does not count
+      tell();
+      st = null;
+      swing.v = 0;
+      rs = { cut: true }; // the cup stays where it is
+      finishReset();
+      return;
+    }
+    skipAhead();
+    if (phase === 'reset') finishReset();
+  }
   function badPutt() {
     skipAhead();
     if (phase !== 'idle') return;
@@ -644,7 +660,7 @@ export function mountPutterLook(o) {
   };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    skipAhead();
+    takeOver();
     if (phase !== 'idle') return;
     const p = onTurf(e);
     if (!p) return;
@@ -652,7 +668,6 @@ export function mountPutterLook(o) {
     canvas.setPointerCapture(e.pointerId);
     drag = p;
     phase = 'aim';
-    idleAt = performance.now() + 7000;
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || phase !== 'aim') return;
@@ -675,7 +690,6 @@ export function mountPutterLook(o) {
       return;
     }
     begin(a.ux, a.uz, a.power);
-    idleAt = performance.now() + 7000;
   };
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', () => {
@@ -687,8 +701,8 @@ export function mountPutterLook(o) {
     (e) => {
       if (!e.target.closest('#puttBad')) return;
       e.stopImmediatePropagation();
+      takeOver();
       badPutt();
-      idleAt = performance.now() + 7000;
     },
     true,
   );
@@ -749,9 +763,11 @@ export function mountPutterLook(o) {
       if (wait <= 0) startReset(false);
     } else if (phase === 'reset') {
       stepReset(dt);
-    } else if (phase === 'idle' && !drag && now > idleAt) {
+    } else if (phase === 'idle' && !drag && !touched && (idleWait -= dt) <= 0) {
+      // counted only while the ball waits on the tee on screen, so a visitor always gets a turn between the robot's putts
       badPutt();
-      idleAt = now + 6500 + Math.random() * 2000;
+      if (st) st.demo = true;
+      idleWait = 6.5 + Math.random() * 2;
     }
 
     // the stroke: the turntable turns to the visitor's line, the pendulum swings back, then down while the face servo turns
@@ -979,7 +995,7 @@ export function mountPutterLook(o) {
   const handle = {
     maths(on) { showMaths = on; },
   };
-  window.__putter = { putt: () => badPutt(), state: () => ({ phase, made, shots, level, zoom: zoom.p }), quiet: () => { idleAt = performance.now() + 60000; }, maths: handle.maths,
+  window.__putter = { putt: () => badPutt(), state: () => ({ phase, made, shots, level, zoom: zoom.p }), quiet: () => { touched = true; }, maths: handle.maths,
     // the tee in page coordinates, for scripted drags
     tee: () => { const [x, y] = scr(TEE.x, TOP + BR, TEE.z); const r = canvas.getBoundingClientRect(); return [r.left + x, r.top + y]; } };
   return handle;

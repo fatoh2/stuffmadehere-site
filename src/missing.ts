@@ -1,14 +1,14 @@
 import { mountPickPlace } from './mechanisms/pickplace';
 
-// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machine in 3D in the workshop, dev only
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machine in 3D in the workshop, dev and preview builds only
 const query = new URLSearchParams(location.search);
-const variant = import.meta.env.DEV ? (query.get('variant') ?? 'A') : 'A';
+const variant = __PROTO__ ? (query.get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=gantry,head mounts just those C3 parts (faster to test); the rest stay as today
-const only = import.meta.env.DEV ? query.get('only')?.split(',') : undefined;
+const only = __PROTO__ ? query.get('only')?.split(',') : undefined;
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 if (variant === 'C3') void import('./prototype/missing-look.css');
 let search = location.search;
-if (import.meta.env.DEV && (query.has('variant') || query.has('only'))) {
+if (__PROTO__ && (query.has('variant') || query.has('only'))) {
   // PROTOTYPE: the prototype's own switches are not part of the missing path
   query.delete('variant');
   query.delete('only');

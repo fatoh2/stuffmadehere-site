@@ -75,10 +75,10 @@ document.querySelectorAll<HTMLAnchorElement>('a[href="#top"]').forEach((a) =>
 
 /* ---------- hero: the hoop and the cartridge button ---------- */
 const miss = $('#miss');
-// PROTOTYPE (branch prototype/hoop-looks): ?variant=B|C|D swaps the hoop for a lit-metal look, dev only
-const variant = import.meta.env.DEV ? (new URLSearchParams(location.search).get('variant') ?? 'A') : 'A';
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=B|C|D swaps the hoop for a lit-metal look, dev and preview builds only
+const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=hero,numbers mounts just those C3 machines (faster to test); the rest stay as today
-const only = import.meta.env.DEV ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 const hoopProto = variant !== 'A' && (variant !== 'C3' || c3('hoop'));
 // PROTOTYPE: in C3, "Building now" (gantry and gimbal) is the 3D version, dev only
@@ -94,11 +94,6 @@ if (c3('now')) {
   });
 }
 const gimbal = c3('now') ? { play: () => nowLook?.gimbal.play() } : mountGimbal($('#gimbal'), latest.id, latest.title);
-const onCatch = (): void => {
-  const now = document.getElementById('now');
-  if (now) servo.scrollTo(now.getBoundingClientRect().top + window.scrollY);
-  window.setTimeout(() => gimbal.play(), 700);
-};
 let hoop: HoopHandle;
 // the dim workshop turns the section dark before the heading machine reads its colour
 if (variant === 'C2' || variant === 'C5') miss.classList.add('proto-dark');
@@ -108,18 +103,18 @@ if (hoopProto) {
   let real: HoopHandle | null = null;
   hoop = { fire: (x, y, c) => real?.fire(x, y, c), stats: () => real?.stats() ?? { made: 0, shots: 0 }, maths: (on) => real?.maths(on) };
   void import('./prototype/hoop-looks').then((m) => {
-    real = m.mountHoopLooks(variant, { section: miss, canvas: $('#rig'), score: $('#score'), onCatch, rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), fire: c3('hoop') ? $('#fire') : null, hint: document.querySelector('.miss__hint'), head: $('#miss-h') });
+    real = m.mountHoopLooks(variant, { section: miss, canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), fire: c3('hoop') ? $('#fire') : null, hint: document.querySelector('.miss__hint'), head: $('#miss-h') });
     if (firePending) real.fire(0, 0, 0.6);
   });
 } else {
-  hoop = mountHoop({ canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), onCatch });
+  hoop = mountHoop({ canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom') });
 }
 if (import.meta.env.DEV) void import('./prototype/switcher').then((m) => m.mountSwitcher(variant));
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the lock is a machined cutaway cylinder and a steel deadbolt, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the lock is a machined cutaway cylinder and a steel deadbolt, dev and preview builds only
 if (c3('lock') || new URLSearchParams(location.search).has('lockLook')) void import('./prototype/lock-look').then((m) => m.mountLockLook({ nav: $('#lock') }));
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the servo scroll is a belt-driven axis down the right edge, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the servo scroll is a belt-driven axis down the right edge, dev and preview builds only
 if (c3('servo') || new URLSearchParams(location.search).has('servoLook')) void import('./prototype/servo-look').then((m) => m.mountServoLook({ servo, panel: document.getElementById('servoPanel') }));
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the button fires a 3D ball cannon (prototype/cannon-look.ts), dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the button fires a 3D ball cannon (prototype/cannon-look.ts), dev and preview builds only
 if (c3('hoop'))
   $('#fire').addEventListener('click', (e) => {
     e.preventDefault();
@@ -147,7 +142,7 @@ $('#heroWatch').addEventListener('click', (e) => {
 });
 
 /* ---------- bad aim, good putt: the self-correcting club ---------- */
-// PROTOTYPE (branch prototype/hoop-looks): the putter in the C3 look, dev only
+// PROTOTYPE (branch prototype/hoop-looks): the putter in the C3 look, dev and preview builds only
 if (c3('putt')) {
   $('#putt').classList.add('proto-bay');
   void import('./prototype/putter-look').then((m) => {
@@ -177,7 +172,7 @@ mountCamshaft({
   card: $('#card'),
   scrollTo: (y) => servo.scrollTo(y),
 });
-// PROTOTYPE (branch prototype/hoop-looks): the launcher in the C3 look, dev only
+// PROTOTYPE (branch prototype/hoop-looks): the launcher in the C3 look, dev and preview builds only
 if (c3('all')) {
   $('#all').classList.add('proto-bay');
   void import('./prototype/launcher-look').then((m) =>
@@ -191,7 +186,7 @@ if (c3('all')) {
 }
 
 /* ---------- how a build goes: Geneva drive and plotter ---------- */
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the slip printer and the egg cracker are 3D, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the slip printer and the egg cracker are 3D, dev and preview builds only
 const methodLook =
   c3('method')
     ? import('./prototype/method-look').then((m) =>
@@ -201,12 +196,12 @@ const methodLook =
 const feed = c3('method') ? null : mountGeneva({ section: $('#method'), printer: $('#printer'), slip: $('#slip'), notes: $('#slip .slip__notes') });
 
 /* ---------- about: the apple peel ---------- */
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the peel is a 3D apple skin cut by a gantry peeler, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the peel is a 3D apple skin cut by a gantry peeler, dev and preview builds only
 const aboutLook = c3('about') ? import('./prototype/about-look').then((m) => m.mountAboutLook({ section: $('#about'), text: $('#aboutText') })) : null;
 const peel = aboutLook ? { reset: () => void aboutLook.then((l) => l.reset()) } : mountPeel($('#about'), $('#aboutText'), $('#peel'));
 
 /* ---------- machined headings and the footer wordmark ---------- */
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the drawers are a 3D plan chest, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the drawers are a 3D plan chest, dev and preview builds only
 // Its layout is set and the flat fronts hidden from first paint; if the 3D never arrives they come back, working as today
 if (c3('drawers')) {
   $('#drawers').classList.add('proto-bay', 'proto-hold');
@@ -227,7 +222,7 @@ if (c3('drawers')) {
     })
     .catch(flatDrawers);
 } else mountDrawers($('#cabinet'));
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the nameplate's counters are 3D drum counters, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the nameplate's counters are 3D drum counters, dev and preview builds only
 let numLook: { set(k: string, t: string): void } | null = null;
 const numPending: [string, string][] = [];
 const plate =
@@ -245,10 +240,24 @@ void fetchLive().then((live) => {
   const sub = document.getElementById('plateSub');
   if (sub) sub.textContent = `Stuff Made Here · live from YouTube, ${live.asOf} · drums roll when the plate comes into view`;
 });
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the name is milled on a 3D router bed, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the name is milled on a 3D router bed, dev and preview builds only
 const heroLook = c3('hero') ? import('./prototype/hero-look').then((m) => m.mountHeroLook({ hero: $('#top'), mark: $('#heroMark') })) : null;
+if (c3('hero')) {
+  // the plain title waits hidden until the router's first picture is up (shown at once if the 3D fails to load, after 15 s if it never draws), so the old title never shows first;
+  // vite.config.ts puts the same class on from an inline script in index.html, before first paint
+  const html = document.documentElement;
+  const show = (): void => html.classList.remove('proto-hero-wait');
+  html.classList.add('proto-hero-wait');
+  window.setTimeout(show, 15000);
+  heroLook?.catch(show);
+  new MutationObserver((_, mo) => {
+    if (!$('#heroMark').classList.contains('is-live')) return;
+    show();
+    mo.disconnect();
+  }).observe($('#heroMark'), { attributes: true, attributeFilter: ['class'] });
+}
 const heroCut = heroLook ? { run: () => void heroLook.then((l) => l.run()) } : mountCnc($('#heroMark'), { seconds: 5, textureUrl: '/parts/milled.jpg', textureScale: 0.55 });
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the heading is milled in 3D like the hero, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the heading is milled in 3D like the hero, dev and preview builds only
 if (c3('hoop') || c3('headings')) void import('./prototype/heading-look').then((m) => m.mountHeadingLook($('#miss-h'), { seconds: 2.2 }));
 else mountCnc($('#miss-h'), { seconds: 2.2 });
 const egg = c3('method') ? null : mountEgg($('#method-h'));

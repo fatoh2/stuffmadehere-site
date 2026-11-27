@@ -1,0 +1,7 @@
+# the CLI reads only this file, not .gitignore: keep review media and local tooling out of deploy uploads
+docs
+dist
+.claude
+.impeccable
+.superpowers
+.taste-skill

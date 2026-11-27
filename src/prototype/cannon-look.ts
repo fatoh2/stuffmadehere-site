@@ -38,7 +38,7 @@ export function mountCannon(o) {
   const { THREE, scene, L, M, rbox, part, toWorld, rest } = o;
   const button = o.button;
   const gauge = button.querySelector('.cartridge__gauge');
-  if (o.hint) o.hint.textContent = 'Or hold the button: the cannon steps up through six powder loads and re-aims while you hold. Let go to fire. The ball goes in, and the latest video opens.';
+  if (o.hint) o.hint.textContent = 'Or hold the button: the cannon steps up through six powder loads and re-aims while you hold. Let go to fire. The ball goes in.';
 
   /* ---------- materials ---------- */
   const mat = {

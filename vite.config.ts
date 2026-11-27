@@ -1,19 +1,27 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-export default defineConfig({
-  server: { port: 5173, strictPort: false, host: '127.0.0.1' },
-  build: {
-    target: 'es2022',
-    sourcemap: false,
-    rollupOptions: {
-      input: {
-        main: fileURLToPath(new URL('./index.html', import.meta.url)),
-        about: fileURLToPath(new URL('./about.html', import.meta.url)),
-        ideas: fileURLToPath(new URL('./ideas.html', import.meta.url)),
-        missing: fileURLToPath(new URL('./404.html', import.meta.url)),
-        log: fileURLToPath(new URL('./log.html', import.meta.url)),
+export default defineConfig(({ command }) => {
+  // PROTOTYPE: the C3 machines' default look; on in dev (today's look unless ?variant=C3) and in Vercel preview builds (C3 unless ?variant=A), never in production
+  const proto = command === 'serve' ? 'A' : process.env.VERCEL_ENV === 'preview' ? 'C3' : '';
+  // PROTOTYPE: before first paint, hide the home page's plain title when the C3 hero will mill it (main.ts drops the class once the 3D is up)
+  const heroWait = `<script>(()=>{const q=new URLSearchParams(location.search),v=q.get('variant')??'${proto}',o=q.get('only');if(v==='C3'&&(!o||o.split(',').includes('hero')))document.documentElement.classList.add('proto-hero-wait')})()</script>`;
+  return {
+    define: { __PROTO__: JSON.stringify(proto) },
+    plugins: proto ? [{ name: 'proto-hero-wait', transformIndexHtml: (html: string, ctx: { filename: string }) => (ctx.filename.endsWith('index.html') ? html.replace('</head>', `${heroWait}</head>`) : html) }] : [],
+    server: { port: 5173, strictPort: false, host: '127.0.0.1' },
+    build: {
+      target: 'es2022',
+      sourcemap: false,
+      rollupOptions: {
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          about: fileURLToPath(new URL('./about.html', import.meta.url)),
+          ideas: fileURLToPath(new URL('./ideas.html', import.meta.url)),
+          missing: fileURLToPath(new URL('./404.html', import.meta.url)),
+          log: fileURLToPath(new URL('./log.html', import.meta.url)),
+        },
       },
     },
-  },
+  };
 });

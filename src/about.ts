@@ -16,10 +16,10 @@ const $$ = <T extends HTMLElement>(sel: string): T[] => Array.from(document.quer
 
 mountReveal();
 
-// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev only
-const variant = import.meta.env.DEV ? (new URLSearchParams(location.search).get('variant') ?? 'A') : 'A';
+// PROTOTYPE (branch prototype/hoop-looks): ?variant=C3 rebuilds this page's machines in 3D in the workshop, dev and preview builds only
+const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=painter,bow mounts just those C3 machines (faster to test); the rest stay as today
-const only = import.meta.env.DEV ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 
 /* ---------- page-wide: servo scroll with this page's notches, and the lock ---------- */
@@ -47,7 +47,7 @@ document.querySelectorAll<HTMLAnchorElement>('a[href="#top"]').forEach((a) =>
 );
 
 /* ---------- the machines ---------- */
-// PROTOTYPE (branch prototype/hoop-looks): in C3 the headings are milled in 3D like the home page's name, dev only
+// PROTOTYPE (branch prototype/hoop-looks): in C3 the headings are milled in 3D like the home page's name, dev and preview builds only
 const headings = c3('headings') ? import('./prototype/heading-look') : null;
 const nameLook = headings?.then((m) => m.mountHeadingLook($('#aboutMark'), { seconds: 3.2 }));
 const nameCut = nameLook ? { run: () => void nameLook.then((l) => l.run()) } : mountCnc($('#aboutMark'), { seconds: 3.2 });
