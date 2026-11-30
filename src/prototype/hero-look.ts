@@ -15,8 +15,7 @@
  * The cut is the page's own path (src/mechanisms/cnc.ts), on a height map that the stock's mesh is displaced by.
  * The heading stays in the page as text, transparent over the picture. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
-import { rbox, brushedMap, HDRI, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
 import { spindle } from '../lib/sound';
 import { addTicker } from '../lib/loop';
 
@@ -31,16 +30,6 @@ const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
-
-// the workshop's light, loaded once for every router on the page
-let hdr = null;
-const workshop = () =>
-  (hdr ??= new Promise((res) =>
-    new RGBELoader().load(HDRI('workshop'), (t) => {
-      t.mapping = THREE.EquirectangularReflectionMapping;
-      res(t);
-    }),
-  ));
 
 export function mountHeroLook(o) {
   const { hero, mark, seconds = 6 } = o;
@@ -68,7 +57,7 @@ export function mountHeroLook(o) {
   let dirty = true;
   let lit = false; // nothing is drawn before the workshop's light is in: no dark first frames
   let gone = false;
-  void workshop().then((tex) => {
+  void loadHDR('workshop').then((tex) => {
     if (gone) return;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -1147,7 +1136,7 @@ export function mountHeroLook(o) {
   });
   let shown = false;
   function tick(dt) {
-    if (!lit || gone) return;
+    if (!lit || gone || !ready3d(renderer, scene, cam)) return;
     dt = Math.min(dt, 0.1); // a 10 fps device still cuts in real time; only a longer stall (a hidden tab) is clipped
     let moving = false;
     if (state !== 'idle') moving = step(dt);

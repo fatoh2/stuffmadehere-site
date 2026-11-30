@@ -11,9 +11,8 @@
  * The room is drawn behind the text; the skin, the gantry and the peel in front of it. A point on z = 0 lands on
  * its own section px (S px per metre), as in the "Building now" look. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { onVisible } from '../lib/visible';
 import { addTicker } from '../lib/loop';
@@ -119,7 +118,7 @@ export function mountAboutLook(o) {
   let dirtyB = true;
   let dirtyF = true;
   for (const [r, s] of [[rb, sb], [rf, sf]]) {
-    new RGBELoader().load(HDRI('workshop'), (tex) => {
+    loadHDR('workshop').then((tex) => {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       const pm = new THREE.PMREMGenerator(r);
       s.environment = pm.fromEquirectangular(tex).texture;
@@ -576,6 +575,7 @@ export function mountAboutLook(o) {
     return p;
   }
   function frame(dt) {
+    if (!ready3d(rb, sb, camB) | !ready3d(rf, sf, camF)) return; // | not ||: both start compiling
     let movedF = false;
     if (visible || done) {
       const before = blade.p;

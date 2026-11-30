@@ -9,7 +9,6 @@
  * and drops to the floor, the miss is measured and the second shot lands. Pointing at a row puts its
  * thumbnail on the shelf, so the preview and the landing are one object. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
 import { EffectComposer } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/RenderPass.js';
@@ -17,7 +16,7 @@ import { GTAOPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessi
 import { OutputPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 
 const G = 9.81;
 const CW0 = 0.36; // card, m (16:9), upright, facing the viewer
@@ -64,7 +63,7 @@ export function mountLauncherLook(o) {
 
   /* ---------- the room: the hoop's C3 ---------- */
   const scene = new THREE.Scene();
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -628,7 +627,7 @@ export function mountLauncherLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible) return;
+    if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
     step(dt);
     composer.render();
     placeCap();

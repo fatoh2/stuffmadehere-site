@@ -22,6 +22,103 @@ import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/object
 export const HDRI = (n) => `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/${n}_1k.hdr`;
 export const PANO = (n) => `https://cdn.polyhaven.com/asset_img/primary/${n}.png?width=1920&format=webp`;
 export const SHOP_ROT = 1.2; // turns the workshop so the bench and the white brick wall sit behind the rig
+// speed: each light file is fetched and decoded once for every look on the page (each WebGL context still prefilters its own)
+const hdrs = {};
+export const loadHDR = (n) =>
+  (hdrs[n] ??= new RGBELoader().loadAsync(HDRI(n)).then((t) => {
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    return t;
+  }));
+/* speed: a look's frame loop returns early until this is true. A scene's first picture (and its first after the light or
+ * fog changes) waits while its shaders compile off the main thread (KHR_parallel_shader_compile), so the page keeps
+ * scrolling instead of freezing; the loop's dirty flags are still set when it draws. It also makes the renderer redraw
+ * its shadow maps only when something they show moved. */
+const compiled = new WeakMap();
+export function ready3d(renderer, scene, cam, target = null) {
+  shadowsOnChange(renderer);
+  let c = compiled.get(scene);
+  if (!c || c.env !== scene.environment || c.fog !== scene.fog) {
+    const run = (c = { env: scene.environment, fog: scene.fog, ok: false });
+    compiled.set(scene, c);
+    // a composer draws the scene into a target (pass its readBuffer): shaders there skip tone mapping, so they differ
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.compileAsync(scene, cam).then(() => (run.ok = true));
+    renderer.setRenderTarget(prev);
+  }
+  return c.ok;
+}
+function shadowsOnChange(r) {
+  if (r.__shadowsOnChange) return;
+  r.__shadowsOnChange = true;
+  r.shadowMap.autoUpdate = false;
+  const render = r.render.bind(r);
+  const seen = new WeakMap(); // scene -> the numbers its shadow maps were last drawn from
+  r.render = (scene, cam) => {
+    if (scene.isScene && r.shadowMap.enabled) {
+      if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+      let k = seen.get(scene);
+      if (!k) seen.set(scene, (k = []));
+      if (casters(scene, k)) r.shadowMap.needsUpdate = true;
+    }
+    render(scene, cam);
+  };
+}
+// everything a shadow map is drawn from: casters' and lights' transforms, geometry, depth textures, shadow cameras.
+// Writes it into k and says whether anything differs from last time.
+function casters(scene, k) {
+  let i = 0;
+  let changed = false;
+  const put = (v) => {
+    if (k[i] !== v) {
+      k[i] = v;
+      changed = true;
+    }
+    i++;
+  };
+  const putAll = (a) => {
+    for (let j = 0; j < a.length; j++) put(a[j]);
+  };
+  scene.traverseVisible((o) => {
+    if (!o.castShadow) return;
+    put(o.id);
+    putAll(o.matrixWorld.elements);
+    if (o.isLight) {
+      if (o.target) putAll(o.target.matrixWorld.elements);
+      putAll(o.shadow.camera.projectionMatrix.elements);
+      put(o.shadow.mapSize.x);
+      put(o.angle ?? 0);
+      put(o.distance ?? 0);
+      return;
+    }
+    const g = o.geometry;
+    if (g) {
+      put(g.id);
+      put(g.attributes.position?.version ?? 0);
+      put(g.index?.version ?? 0);
+      put(g.drawRange.start);
+      put(g.drawRange.count);
+    }
+    if (o.isInstancedMesh) {
+      put(o.count);
+      put(o.instanceMatrix.version);
+    }
+    for (const m of [o.material, o.customDepthMaterial]) {
+      if (!m || Array.isArray(m)) continue;
+      put(m.id);
+      put(+m.visible);
+      put(m.displacementMap?.version ?? -1);
+      put(m.alphaMap?.version ?? -1);
+      put(m.alphaTest ? (m.map?.version ?? -1) : -2);
+      if (m.clippingPlanes) for (const p of m.clippingPlanes) put(p.constant);
+    }
+  });
+  if (k.length !== i) {
+    k.length = i;
+    changed = true;
+  }
+  return changed;
+}
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
 import { mountCannon } from './cannon-look';
@@ -69,7 +166,7 @@ export function mountHoopLooks(variant, o) {
   const scene = new THREE.Scene();
   scene.environment = studio(renderer);
   scene.environmentIntensity = look === 'shop' ? 0.7 : 0.95;
-  new RGBELoader().load(HDRI(SHOP ? 'workshop' : 'studio_small_09'), (tex) => {
+  loadHDR(SHOP ? 'workshop' : 'studio_small_09').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -1088,7 +1185,7 @@ export function mountHoopLooks(variant, o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible || manual) return;
+    if (!visible || manual || !ready3d(renderer, scene, cam)) return;
     tick(dt);
     meter?.frame(now);
   }
@@ -1240,16 +1337,19 @@ function fpsMeter(name) {
   };
 }
 
+const grains = {}; // speed: each grain is drawn once per page (26,000 specks); every caller gets its own texture of it
 export function grain(amount) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const x = c.getContext('2d');
-  x.fillStyle = '#fff';
-  x.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 26000; i++) {
-    const v = 255 - Math.random() * 255 * amount * 2;
-    x.fillStyle = `rgb(${v},${v},${v})`;
-    x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  const c = (grains[amount] ??= document.createElement('canvas'));
+  if (c.width !== 512) {
+    c.width = c.height = 512;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 26000; i++) {
+      const v = 255 - Math.random() * 255 * amount * 2;
+      x.fillStyle = `rgb(${v},${v},${v})`;
+      x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

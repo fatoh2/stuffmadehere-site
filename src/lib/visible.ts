@@ -15,7 +15,7 @@ export function onVisible(el: Element, cb: (visible: boolean) => void, threshold
 }
 
 /** Runs once, the first time the element is reasonably in view. */
-export function onceInView(el: Element, cb: () => void, threshold = 0.3): void {
+export function onceInView(el: Element, cb: () => void, threshold = 0.3, rootMargin = '0px'): void {
   let done = false;
   const stop = onVisible(
     el,
@@ -27,6 +27,7 @@ export function onceInView(el: Element, cb: () => void, threshold = 0.3): void {
       }
     },
     threshold,
+    rootMargin,
   );
 }
 

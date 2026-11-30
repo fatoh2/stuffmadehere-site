@@ -11,9 +11,8 @@
  * brushed steel with slotted screws, a brass plug with the key in it, a bolt and a lamp: opening the
  * menu turns the key a quarter, draws the bolt back and lights the lamp. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { clamp } from '../lib/motor';
-import { rbox, brushedMap, HDRI, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
 
 const TAU = Math.PI * 2;
 const CYL_W = 260;
@@ -48,7 +47,7 @@ export function mountLockLook({ nav }) {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8c88, 0.6));
   let dirty = 3;
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -376,7 +375,7 @@ export function mountLockLook({ nav }) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (document.hidden) return;
+    if (document.hidden || !ready3d(renderer, scene, cam)) return;
     // the key and the stacks
     if (hasCyl && pins.length && keyG) {
       const y = scrollY;

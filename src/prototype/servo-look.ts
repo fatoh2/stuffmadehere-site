@@ -12,11 +12,10 @@
  * target and the page, so changing P, I and D shows the overshoot it causes. Desktop only, like the
  * servo itself. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { addTicker } from '../lib/loop';
 import { cue } from '../lib/sound';
 import { clamp } from '../lib/motor';
-import { rbox, brushedMap, HDRI, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
 
 const WIDTH = 56; // px, the gutter down the right edge: the page makes room for it, as for a scrollbar
 const K = 1.3; // px per model unit
@@ -48,7 +47,7 @@ export function mountServoLook({ servo, panel }) {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8c88, 0.5));
   let dirty = 3;
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -384,6 +383,7 @@ export function mountServoLook({ servo, panel }) {
     notchKey = '';
   });
   addTicker(() => {
+    if (!ready3d(renderer, scene, cam)) return;
     const st = window.__servo();
     const se = document.scrollingElement || document.documentElement;
     const max = Math.max(1, se.scrollHeight - innerHeight);

@@ -12,11 +12,10 @@
  * The room and the stand are drawn once into a canvas behind the text; the gantry and the bezel into a
  * transparent canvas in front of it, so the cup can carry a part and the bezel can overlap the video. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring } from '../lib/spring';
-import { rbox, brushedMap, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 
 const VIEW_H = 1.5; // the section shows this many metres of wall, top to bottom
 const RAIL_Y = 54; // px from the top of the section to the middle of the gantry rail
@@ -63,7 +62,7 @@ export function mountNowLook(o) {
   const camB = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   const camF = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   for (const [r, s] of [[rb, sb], [rf, sf]]) {
-    new RGBELoader().load(HDRI('workshop'), (tex) => {
+    loadHDR('workshop').then((tex) => {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       const pm = new THREE.PMREMGenerator(r);
       s.environment = pm.fromEquirectangular(tex).texture;
@@ -652,7 +651,7 @@ export function mountNowLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible) return;
+    if (!visible || !ready3d(rb, sb, camB) | !ready3d(rf, sf, camF)) return; // | not ||: both start compiling
     stepAssembly(dt);
     // the conveyor slides off to the right once the last part is down, and back in for a replay
     conveyorIn.t = clamp(conveyorIn.t + (live ? dt : -dt) * 1.6, 0, 1);

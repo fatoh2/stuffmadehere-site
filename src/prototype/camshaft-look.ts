@@ -8,9 +8,8 @@
  * extension spring pulling it back onto the cam. A bearing bracket at every year. Seen from a little
  * above so the lobes read as they turn; shadows fall on the page behind. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { mergeGeometries } from 'https://esm.sh/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
-import { rbox, brushedMap, HDRI, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
 
 const TAU = Math.PI * 2;
 const LOBE_HALF = 0.42; // rad, as the mechanism
@@ -47,7 +46,7 @@ export function mountCamshaftLook(o) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -406,7 +405,7 @@ export function mountCamshaftLook(o) {
       tag.style.opacity = hit ? '0' : '';
     }
     const sig = `${s.theta.toFixed(4)}|${s.view.toFixed(2)}|${s.on}`;
-    if (sig === last && !dirty) return;
+    if (!ready3d(renderer, scene, cam) || (sig === last && !dirty)) return;
     last = sig;
     dirty = false;
     renderer.render(scene, cam);

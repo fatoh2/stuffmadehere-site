@@ -9,9 +9,8 @@
  * The engraved text stays in the page; the plate, the drums and the room are drawn behind it. A point on z = 0
  * lands on its own section px (S px per metre), as in the "Building now" look. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 import { onVisible } from '../lib/visible';
 import { addTicker } from '../lib/loop';
 import { cue } from '../lib/sound';
@@ -84,7 +83,7 @@ export function mountNumbersLook(o) {
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   let dirty = true;
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -584,6 +583,7 @@ export function mountNumbersLook(o) {
 
   addTicker((dt) => {
     dt = Math.min(dt, 0.05);
+    if (!ready3d(renderer, scene, cam)) return;
     const moving = inView && step(dt);
     if (!moving && !dirty) return;
     dirty = false;

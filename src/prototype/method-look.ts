@@ -14,9 +14,8 @@
  * paper, so the front roller sits over the slip and the arm's shadow falls on it. A point on z = 0 lands on its own
  * section px (S px per metre), as in the "Building now" look. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring as stepSpring1 } from '../lib/spring';
 import { strokesFor, textWidth } from '../mechanisms/strokefont';
@@ -92,7 +91,7 @@ export function mountMethodLook(o) {
   const camF = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   let dirty = true;
   for (const [r, s] of [[rb, sb], [rf, sf]]) {
-    new RGBELoader().load(HDRI('workshop'), (tex) => {
+    loadHDR('workshop').then((tex) => {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       const pm = new THREE.PMREMGenerator(r);
       s.environment = pm.fromEquirectangular(tex).texture;
@@ -1331,6 +1330,7 @@ export function mountMethodLook(o) {
   /* ---------- the loop ---------- */
   let lastW = -1;
   function frame(dt) {
+    if (!ready3d(rb, sb, camB) | !ready3d(rf, sf, camF)) return; // | not ||: both start compiling
     let changed = dirty;
     if (visible || job) {
       stepDrive(dt);

@@ -7,9 +7,8 @@
  * do not move it). A machine adds its parts to `scene`, registers a step with `tick` (return true when
  * something moved) and the bay renders only when something changed. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 import { addTicker } from '../lib/loop';
 import { onVisible } from '../lib/visible';
 
@@ -36,7 +35,7 @@ export function mountBay(section, opt = {}) {
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   let dirty = 3;
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -179,7 +178,7 @@ export function mountBay(section, opt = {}) {
     if (v) dirty = Math.max(dirty, 2);
   }, 0.05);
   addTicker((dt) => {
-    if (!bay.visible) return;
+    if (!bay.visible || !ready3d(renderer, scene, cam)) return;
     for (const fn of steps) if (fn(dt)) dirty = Math.max(dirty, 1);
     if (dirty > 0) {
       renderer.render(scene, cam);

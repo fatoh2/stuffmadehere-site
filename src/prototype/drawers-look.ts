@@ -12,8 +12,7 @@
  * Something pulled out by p is the face scaled by L / (L - p) about the camera's axis, which is how the
  * DOM fronts follow their drawers. World units are CSS px at the face, about a millimetre. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
-import { rbox, brushedMap, grain, HDRI, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
 import { cue } from '../lib/sound';
 
 const DEG = Math.PI / 180;
@@ -51,7 +50,7 @@ export function mountDrawersLook(o) {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xd6d2c6, 6000, 16000);
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -237,9 +236,10 @@ export function mountDrawersLook(o) {
       build();
     }
     placeCamera();
-    // resizing the canvas clears it: draw now, not on the next frame, or the chest blinks out
+    // resizing the canvas clears it: draw now, not on the next frame, or the chest blinks out (once its shaders are built)
     apply();
-    renderer.render(scene, cam);
+    if (ready3d(renderer, scene, cam)) renderer.render(scene, cam);
+    else dirty = true;
   }
 
   function placeCamera() {
@@ -599,13 +599,12 @@ export function mountDrawersLook(o) {
   }, { threshold: 0.02 }).observe(section);
   new ResizeObserver(() => measure()).observe(section);
   measure();
-  section.classList.remove('proto-hold'); // the chest has drawn: main.ts hid the flat fronts until now
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible) return;
+    if (!visible || !ready3d(renderer, scene, cam)) return;
     let moving = false;
     for (const d of drawers) if (step(d, dt)) moving = true;
     // a print under the pointer lifts off the felt
@@ -623,6 +622,7 @@ export function mountDrawersLook(o) {
     dirty = false;
     apply();
     renderer.render(scene, cam);
+    section.classList.remove('proto-hold'); // the chest has drawn: main.ts hid the flat fronts until now
   }
   requestAnimationFrame(frame);
   window.__drawers = {

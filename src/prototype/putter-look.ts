@@ -11,7 +11,6 @@
  * on the turf shows where it points) and a governor sets the pace, so the ball drops. Past 40 degrees
  * even this club misses. Each make lifts the pin out and cuts the cup further away. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
 import { EffectComposer } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/RenderPass.js';
@@ -19,7 +18,7 @@ import { GTAOPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessi
 import { OutputPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, HDRI, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
 
 const DEG = 180 / Math.PI;
 const FACE_MAX = 40 / DEG;
@@ -62,7 +61,7 @@ export function mountPutterLook(o) {
 
   /* ---------- the room: C3 ---------- */
   const scene = new THREE.Scene();
-  new RGBELoader().load(HDRI('workshop'), (tex) => {
+  loadHDR('workshop').then((tex) => {
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
@@ -986,7 +985,7 @@ export function mountPutterLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - lastT) / 1000);
     lastT = now;
-    if (!visible) return;
+    if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
     step(dt, now);
     composer.render();
     overlay(now);
