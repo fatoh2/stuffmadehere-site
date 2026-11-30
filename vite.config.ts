@@ -5,7 +5,9 @@ export default defineConfig(({ command }) => {
   // PROTOTYPE: the C3 machines' default look; on in dev (today's look unless ?variant=C3) and in Vercel preview builds (C3 unless ?variant=A), never in production
   const proto = command === 'serve' ? 'A' : process.env.VERCEL_ENV === 'preview' ? 'C3' : '';
   // PROTOTYPE: before first paint, hide the home page's plain title when the C3 hero will mill it (main.ts drops the class once the 3D is up)
-  const heroWait = `<script>(()=>{const q=new URLSearchParams(location.search),v=q.get('variant')??'${proto}',o=q.get('only');if(v==='C3'&&(!o||o.split(',').includes('hero')))document.documentElement.classList.add('proto-hero-wait')})()</script>`;
+  // and start the 1.7 MB workshop light the hero waits for (hoop-looks.ts HDRI('workshop')) now, not after the scripts: on slow 4G it was the hero's last wait
+  const hdr = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/workshop_1k.hdr';
+  const heroWait = `<script>(()=>{const q=new URLSearchParams(location.search),v=q.get('variant')??'${proto}',o=q.get('only');if(v==='C3'&&(!o||o.split(',').includes('hero'))){document.documentElement.classList.add('proto-hero-wait');const l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href='${hdr}';document.head.append(l)}})()</script>`;
   return {
     define: { __PROTO__: JSON.stringify(proto) },
     plugins: proto ? [{ name: 'proto-hero-wait', transformIndexHtml: (html: string, ctx: { filename: string }) => (ctx.filename.endsWith('index.html') ? html.replace('</head>', `${heroWait}</head>`) : html) }] : [],

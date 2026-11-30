@@ -15,7 +15,7 @@
  * The cut is the page's own path (src/mechanisms/cnc.ts), on a height map that the stock's mesh is displaced by.
  * The heading stays in the page as text, transparent over the picture. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { spindle } from '../lib/sound';
 import { addTicker } from '../lib/loop';
 
@@ -44,8 +44,8 @@ export function mountHeroLook(o) {
     hero.prepend(canvas);
   } else mark.append(canvas);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !bed });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: !bed });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -68,7 +68,7 @@ export function mountHeroLook(o) {
   const key = new THREE.DirectionalLight(0xfff2e2, 2.2);
   key.position.set(-1.4, 3.2, -1.1);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(SHADOW, SHADOW);
   key.shadow.bias = -0.0003;
   key.shadow.normalBias = 0.002;
   key.shadow.radius = 3;

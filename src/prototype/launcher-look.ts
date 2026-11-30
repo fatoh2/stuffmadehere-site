@@ -16,7 +16,7 @@ import { GTAOPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessi
 import { OutputPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, changed, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const G = 9.81;
 const CW0 = 0.36; // card, m (16:9), upright, facing the viewer
@@ -53,8 +53,8 @@ export function mountLauncherLook(o) {
   cap.rel = 'noopener';
   section.append(cap);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -107,7 +107,7 @@ export function mountLauncherLook(o) {
   // key from the upper left and in front; a rim from behind on the right so edges separate from the room
   const key = new THREE.DirectionalLight(0xfff4e6, 2.0);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(SHADOW, SHADOW);
   key.shadow.bias = -0.0002;
   key.shadow.normalBias = 0.015;
   key.shadow.radius = 2.5;
@@ -279,6 +279,10 @@ export function mountLauncherLook(o) {
   for (const sz of [-1, 1]) part(box(0.11, 0.13, 0.006, 0.002), M.alu, 0.1, -0.04, sz * 0.026, bodyIn); // hopper
   for (let i = 0; i < 5; i++) part(box(0.1, 0.12, CT, 0.0008), M.paper, 0.105, -0.035, -0.016 + i * 0.008, bodyIn);
   const pusher = part(box(0.03, 0.08, 0.05, 0.004), M.black, 0.19, -0.05, 0, bodyIn);
+  // speed: the shelf, the stand and the head block's own plates and bolts are drawn as one mesh per material each
+  mergeStatic(shelf);
+  mergeStatic(base);
+  mergeStatic(bodyIn, [pusher]);
 
   // the readout on the control box
   const dc = document.createElement('canvas');
@@ -353,6 +357,7 @@ export function mountLauncherLook(o) {
   gtao.updateGtaoMaterial({ radius: 0.12, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 16 });
   gtao.blendIntensity = 0.9;
   composer.addPass(gtao);
+  gtao.enabled = !PHONE; // phone tier: at phone size the contact shading barely shows, and it draws the scene twice
   composer.addPass(new OutputPass());
   let cw = 1;
   let ch = 1;
@@ -379,7 +384,7 @@ export function mountLauncherLook(o) {
     }
     Object.assign(canvas.style, { left: `${offX}px`, top: `${offY}px`, width: `${cw}px`, height: `${ch}px` });
     renderer.setSize(cw, ch, false);
-    composer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    composer.setPixelRatio(GPU_DPR);
     composer.setSize(cw, ch);
     cam.aspect = cw / ch;
     // a three-quarter view from the right and a little above, close enough for real perspective
@@ -629,7 +634,7 @@ export function mountLauncherLook(o) {
     last = now;
     if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
     step(dt);
-    composer.render();
+    if (changed(renderer, scene, cam)) composer.render(); // a still launcher is not redrawn
     placeCap();
   }
   requestAnimationFrame(frame);

@@ -15,7 +15,7 @@ import * as THREE from 'https://esm.sh/three@0.170.0';
 import { addTicker } from '../lib/loop';
 import { cue } from '../lib/sound';
 import { clamp } from '../lib/motor';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 
 const WIDTH = 56; // px, the gutter down the right edge: the page makes room for it, as for a scrollbar
 const K = 1.3; // px per model unit
@@ -37,8 +37,8 @@ export function mountServoLook({ servo, panel }) {
   tag.hidden = true;
   document.body.append(tag);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;

@@ -9,7 +9,7 @@
  * above so the lobes read as they turn; shadows fall on the page behind. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
 import { mergeGeometries } from 'https://esm.sh/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, mergeStatic, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 
 const TAU = Math.PI * 2;
 const LOBE_HALF = 0.42; // rad, as the mechanism
@@ -38,8 +38,8 @@ export function mountCamshaftLook(o) {
   canvas.setAttribute('aria-hidden', 'true');
   ledger.insertBefore(canvas, roll);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -235,6 +235,7 @@ export function mountCamshaftLook(o) {
         spring = part(springGeo, M.spring, p.railR, 0, 0, g);
       }
       part(bushGeo, M.bronze, rx, 0, 0, g);
+      mergeStatic(fol, [tip]); // speed: the clevis plates, block, pin, rod and collar as one mesh per material
       return { g, cam, fol, roller, rod, tip, spring, spin: 0, on: false };
     });
     // a bearing bracket at each year: a blue arm from the rail to a flanged bearing on the shaft

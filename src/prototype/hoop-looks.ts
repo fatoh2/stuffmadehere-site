@@ -17,11 +17,19 @@
 import * as THREE from 'https://esm.sh/three@0.170.0';
 import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+import { mergeGeometries } from 'https://esm.sh/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
 
 // real light for the metal to reflect: Poly Haven HDRIs (CC0), a photo studio and a machine shop
 export const HDRI = (n) => `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/${n}_1k.hdr`;
 export const PANO = (n) => `https://cdn.polyhaven.com/asset_img/primary/${n}.png?width=1920&format=webp`;
 export const SHOP_ROT = 1.2; // turns the workshop so the bench and the white brick wall sit behind the rig
+/* speed, the phone tier: on a touch phone the 3D draws at most 1.5 device pixels per CSS pixel (the GPU-bound looks ran
+ * 60% faster at 1.5 than at 2), without antialiasing, with 1024 px shadow maps; 2D overlays keep their full sharpness */
+// ?nophone and ?nomerge turn the phone tier and the merged still parts off, to measure each against itself
+const SPEED_Q = new URLSearchParams(location.search);
+export const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 768 && !SPEED_Q.has('nophone');
+export const GPU_DPR = Math.min(devicePixelRatio, PHONE ? 1.5 : 2);
+export const SHADOW = PHONE ? 1024 : 2048;
 // speed: each light file is fetched and decoded once for every look on the page (each WebGL context still prefilters its own)
 const hdrs = {};
 export const loadHDR = (n) =>
@@ -64,21 +72,132 @@ function shadowsOnChange(r) {
     render(scene, cam);
   };
 }
-// everything a shadow map is drawn from: casters' and lights' transforms, geometry, depth textures, shadow cameras.
-// Writes it into k and says whether anything differs from last time.
-function casters(scene, k) {
+/* speed, fewer draw calls: a group's direct mesh children that never move within it (a stand, a shelf, a head block's
+ * plates and bolts) become one mesh per material and shadow flags, in the group's space, so the group can still move as
+ * a whole. Call it once the group is built. Sub-groups, `keep` parts (ones the look moves or changes later), hidden,
+ * transparent or multi-material meshes and a material's lone mesh stay as they are. */
+export function mergeStatic(group, keep = []) {
+  if (SPEED_Q.has('nomerge')) return;
+  const sets = new Map();
+  for (const o of group.children) {
+    if (!o.isMesh || o.isInstancedMesh || !o.visible || o.children.length || keep.includes(o)) continue;
+    if (Array.isArray(o.material) || o.material.transparent || o.geometry.morphAttributes.position) continue;
+    const key = [o.material.id, o.castShadow, o.receiveShadow, o.renderOrder, Object.keys(o.geometry.attributes).sort().join()].join('|');
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(o);
+  }
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const geo = mergeGeometries(list.map((o) => {
+      o.updateMatrix();
+      return (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+    }));
+    if (!geo) continue;
+    const one = new THREE.Mesh(geo, list[0].material);
+    Object.assign(one, { castShadow: list[0].castShadow, receiveShadow: list[0].receiveShadow, renderOrder: list[0].renderOrder });
+    for (const o of list) group.remove(o);
+    group.add(one);
+  }
+}
+// writes numbers into k in order; done() says whether any differs from what k held (the last frame's numbers)
+function tracker(k) {
   let i = 0;
-  let changed = false;
+  let diff = false;
   const put = (v) => {
     if (k[i] !== v) {
       k[i] = v;
-      changed = true;
+      diff = true;
     }
     i++;
   };
   const putAll = (a) => {
     for (let j = 0; j < a.length; j++) put(a[j]);
   };
+  const done = () => {
+    if (k.length !== i) {
+      k.length = i;
+      diff = true;
+    }
+    return diff;
+  };
+  return { put, putAll, done };
+}
+/* speed: for a look that runs every frame, whether anything drawn differs from its last drawn frame: what is visible and
+ * where, the camera, geometry, materials, textures, lights, the canvas size. A still machine then costs no drawing; the
+ * canvas keeps showing its last picture. (A shader uniform animated by hand would be missed: none of these looks has one.) */
+const lastFrame = new WeakMap();
+const MAPS = ['map', 'emissiveMap', 'alphaMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'normalMap', 'displacementMap', 'aoMap'];
+export function changed(renderer, scene, cam) {
+  let k = lastFrame.get(scene);
+  if (!k) lastFrame.set(scene, (k = []));
+  const { put, putAll, done } = tracker(k);
+  if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
+  if (!cam.parent) cam.updateMatrixWorld();
+  put(renderer.domElement.width);
+  put(renderer.domElement.height);
+  put(renderer.toneMappingExposure);
+  putAll(cam.matrixWorld.elements);
+  putAll(cam.projectionMatrix.elements);
+  const bg = scene.background;
+  put(bg?.isColor ? bg.r + bg.g * 2 + bg.b * 4 : (bg?.id ?? -1));
+  put(scene.environment?.id ?? -1);
+  put(scene.environmentIntensity);
+  put(scene.fog ? scene.fog.near + scene.fog.far * 1e3 : -1);
+  const mats = new Set();
+  scene.traverseVisible((o) => {
+    put(o.id);
+    putAll(o.matrixWorld.elements);
+    if (o.isLight) {
+      put(o.intensity);
+      put(o.color.r + o.color.g * 2 + o.color.b * 4);
+      return;
+    }
+    const g = o.geometry;
+    if (g) {
+      put(g.id);
+      put(g.attributes.position?.version ?? 0);
+      put(g.attributes.color?.version ?? 0);
+      put(g.index?.version ?? 0);
+      put(g.drawRange.start);
+      put(g.drawRange.count);
+    }
+    if (o.isInstancedMesh) {
+      put(o.count);
+      put(o.instanceMatrix.version);
+      put(o.instanceColor?.version ?? 0);
+    }
+    const m = o.material;
+    if (m) for (const x of Array.isArray(m) ? m : [m]) {
+      put(x.id);
+      mats.add(x);
+    }
+  });
+  for (const m of mats) {
+    put(m.version);
+    put(+m.visible);
+    put(m.opacity);
+    for (const c of [m.color, m.emissive]) put(c ? c.r + c.g * 2 + c.b * 4 : -1);
+    put(m.emissiveIntensity ?? 0);
+    put(m.roughness ?? 0);
+    put(m.metalness ?? 0);
+    put(m.envMapIntensity ?? 0);
+    for (const s of MAPS) {
+      const t = m[s];
+      put(t ? t.id : -1);
+      if (t) {
+        put(t.version);
+        put(t.offset.x);
+        put(t.offset.y);
+      }
+    }
+    if (m.clippingPlanes) for (const p of m.clippingPlanes) put(p.constant);
+  }
+  return done();
+}
+// everything a shadow map is drawn from: casters' and lights' transforms, geometry, depth textures, shadow cameras.
+// Writes it into k and says whether anything differs from last time.
+function casters(scene, k) {
+  const { put, putAll, done } = tracker(k);
   scene.traverseVisible((o) => {
     if (!o.castShadow) return;
     put(o.id);
@@ -113,11 +232,7 @@ function casters(scene, k) {
       if (m.clippingPlanes) for (const p of m.clippingPlanes) put(p.constant);
     }
   });
-  if (k.length !== i) {
-    k.length = i;
-    changed = true;
-  }
-  return changed;
+  return done();
 }
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
@@ -154,8 +269,8 @@ export function mountHoopLooks(variant, o) {
   canvas.after(over);
   const g2 = over.getContext('2d');
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = look === 'shop' ? 1.05 : 1.15;
@@ -347,7 +462,7 @@ export function mountHoopLooks(variant, o) {
 
   const key = new THREE.DirectionalLight(0xfff6ea, look === 'shop' ? 1.5 : 2.4);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(SHADOW, SHADOW);
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
   key.shadow.radius = look === 'shop' ? 6 : 10;
@@ -1181,6 +1296,7 @@ export function mountHoopLooks(variant, o) {
 
   let last = performance.now();
   let manual = false; // headless captures step the frames by hand
+  let insetShown = false;
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
@@ -1241,8 +1357,11 @@ export function mountHoopLooks(variant, o) {
       cam.lookAt(_b);
     }
     drawSplat();
-    renderer.render(scene, cam);
+    // a still rig is not redrawn; while the cannon's inset shows, and the frame after it goes, it is
+    const draw = changed(renderer, scene, cam);
     const ins = cannon?.inset(cw, ch);
+    if (draw || ins || insetShown) renderer.render(scene, cam);
+    insetShown = !!ins;
     if (ins) {
       const au = renderer.shadowMap.autoUpdate;
       renderer.shadowMap.autoUpdate = false;

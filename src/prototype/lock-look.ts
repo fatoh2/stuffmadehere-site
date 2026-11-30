@@ -12,7 +12,7 @@
  * menu turns the key a quarter, draws the bolt back and lights the lamp. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
 import { clamp } from '../lib/motor';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 
 const TAU = Math.PI * 2;
 const CYL_W = 260;
@@ -37,8 +37,8 @@ export function mountLockLook({ nav }) {
   canvas.className = 'lock3d';
   canvas.setAttribute('aria-hidden', 'true');
   nav.append(canvas);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;

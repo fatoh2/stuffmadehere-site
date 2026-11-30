@@ -8,7 +8,7 @@
  * brings the three pages the site does have and the gantry sets each one where the layout wants it. On a narrow
  * screen the parts come down from above the top edge. The motion plan is today's (src/mechanisms/pickplace.ts). */
 import { mountBay } from './bay';
-import { loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
+import { loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { addTicker } from '../lib/loop';
 
@@ -41,8 +41,8 @@ export function mountGantryLook({ section, path = '', ready = Promise.resolve() 
   front.className = 'bay bay--front';
   front.setAttribute('aria-hidden', 'true');
   section.append(front);
-  const rf = new THREE.WebGLRenderer({ canvas: front, antialias: true, alpha: true });
-  rf.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const rf = new THREE.WebGLRenderer({ canvas: front, antialias: !PHONE, alpha: true });
+  rf.setPixelRatio(GPU_DPR);
   rf.outputColorSpace = THREE.SRGBColorSpace;
   rf.toneMapping = THREE.ACESFilmicToneMapping;
   const sf = new THREE.Scene();

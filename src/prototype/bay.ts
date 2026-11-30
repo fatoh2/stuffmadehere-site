@@ -8,7 +8,7 @@
  * something moved) and the bay renders only when something changed. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { addTicker } from '../lib/loop';
 import { onVisible } from '../lib/visible';
 
@@ -25,8 +25,8 @@ export function mountBay(section, opt = {}) {
   canvas.setAttribute('aria-hidden', 'true');
   section.prepend(canvas);
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -82,7 +82,7 @@ export function mountBay(section, opt = {}) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8c88, 0.25));
   const key = new THREE.DirectionalLight(0xfff4e6, 2.0);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(SHADOW, SHADOW);
   key.shadow.bias = -0.0002;
   key.shadow.normalBias = 0.004;
   key.shadow.radius = 4;

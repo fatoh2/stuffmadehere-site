@@ -18,7 +18,7 @@ import { GTAOPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessi
 import { OutputPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, changed, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const DEG = 180 / Math.PI;
 const FACE_MAX = 40 / DEG;
@@ -52,8 +52,8 @@ export function mountPutterLook(o) {
   canvas.after(over);
   const g2 = over.getContext('2d');
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -98,7 +98,7 @@ export function mountPutterLook(o) {
 
   const key = new THREE.DirectionalLight(0xfff4e6, 2.0);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(SHADOW, SHADOW);
   key.shadow.bias = -0.0002;
   key.shadow.normalBias = 0.015;
   key.shadow.radius = 2.5;
@@ -405,12 +405,16 @@ export function mountPutterLook(o) {
   const cam = new THREE.PerspectiveCamera(34, 1, 0.05, 200);
   cam.layers.enable(1);
   const aoCam = new THREE.PerspectiveCamera();
+  // speed: the platform, the robot's post and arm, and each moving assembly's own plates and bolts, one mesh per material
+  for (const g of [platform, rig, yawG, pend, facePlate, gate]) mergeStatic(g);
+  mergeStatic(head, [horn]);
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, cam));
   const gtao = new GTAOPass(scene, aoCam, 512, 512);
   gtao.updateGtaoMaterial({ radius: 0.1, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16 });
   gtao.blendIntensity = 0.85;
   composer.addPass(gtao);
+  gtao.enabled = !PHONE; // phone tier: at phone size the contact shading barely shows, and it draws the scene twice
   composer.addPass(new OutputPass());
   let cw = 1;
   let ch = 1;
@@ -435,7 +439,7 @@ export function mountPutterLook(o) {
     over.height = Math.round(ch * dpr);
     Object.assign(figBox, { x: fig.left - sr.left - offX, y: fig.top - sr.top - offY, w: fig.width, h: fig.height });
     renderer.setSize(cw, ch, false);
-    composer.setPixelRatio(dpr);
+    composer.setPixelRatio(GPU_DPR);
     composer.setSize(cw, ch);
     cam.aspect = cw / ch;
     cam.updateProjectionMatrix();
@@ -987,14 +991,14 @@ export function mountPutterLook(o) {
     lastT = now;
     if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
     step(dt, now);
-    composer.render();
+    if (changed(renderer, scene, cam)) composer.render(); // a still putter is not redrawn
     overlay(now);
   }
   requestAnimationFrame(frame);
   const handle = {
     maths(on) { showMaths = on; },
   };
-  window.__putter = { putt: () => badPutt(), state: () => ({ phase, made, shots, level, zoom: zoom.p }), quiet: () => { touched = true; }, maths: handle.maths,
+  window.__putter = { putt: () => badPutt(), ao: (on) => { gtao.enabled = on; }, state: () => ({ phase, made, shots, level, zoom: zoom.p }), quiet: () => { touched = true; }, maths: handle.maths,
     // the tee in page coordinates, for scripted drags
     tee: () => { const [x, y] = scr(TEE.x, TOP + BR, TEE.z); const r = canvas.getBoundingClientRect(); return [r.left + x, r.top + y]; } };
   return handle;

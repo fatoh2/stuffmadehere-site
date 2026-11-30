@@ -15,7 +15,7 @@ import * as THREE from 'https://esm.sh/three@0.170.0';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring } from '../lib/spring';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, changed, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const VIEW_H = 1.5; // the section shows this many metres of wall, top to bottom
 const RAIL_Y = 54; // px from the top of the section to the middle of the gantry rail
@@ -45,8 +45,8 @@ export function mountNowLook(o) {
   section.append(front);
 
   const makeRenderer = (canvas, shadows) => {
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const r = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    r.setPixelRatio(GPU_DPR);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     if (shadows) {
@@ -107,7 +107,7 @@ export function mountNowLook(o) {
   sb.add(shade);
   const keyB = new THREE.DirectionalLight(0xfff4e6, 2.0);
   keyB.castShadow = true;
-  keyB.shadow.mapSize.set(2048, 2048);
+  keyB.shadow.mapSize.set(SHADOW, SHADOW);
   keyB.shadow.bias = -0.0002;
   keyB.shadow.normalBias = 0.01;
   keyB.shadow.radius = 4;
@@ -698,7 +698,7 @@ export function mountNowLook(o) {
       rb.render(sb, camB);
       dirtyBack = false;
     }
-    rf.render(sf, camF);
+    if (changed(rf, sf, camF)) rf.render(sf, camF); // a still gantry is not redrawn
   }
   requestAnimationFrame(frame);
   window.__now = { start, state: () => ({ live, si, n: seq.length, bez: ringA.x, lvl: frameA.x * 0.5 }), shove: (v) => (ringA.v += v) };

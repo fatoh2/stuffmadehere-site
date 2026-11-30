@@ -12,7 +12,7 @@
  * Something pulled out by p is the face scaled by L / (L - p) about the camera's axis, which is how the
  * DOM fronts follow their drawers. World units are CSS px at the face, about a millimetre. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
-import { rbox, brushedMap, grain, loadHDR, ready3d, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { cue } from '../lib/sound';
 
 const DEG = Math.PI / 180;
@@ -40,8 +40,8 @@ export function mountDrawersLook(o) {
   const basePad = parseFloat(getComputedStyle(section).paddingBottom) || 0;
   const font = getComputedStyle(document.body).fontFamily;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !PHONE });
+  renderer.setPixelRatio(GPU_DPR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -63,7 +63,7 @@ export function mountDrawersLook(o) {
   const key = new THREE.DirectionalLight(0xfff4e6, 2.0);
   const KEY = new THREE.Vector3(-0.42, 0.82, 0.4).normalize();
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(SHADOW, SHADOW);
   key.shadow.bias = -0.0003;
   key.shadow.normalBias = 1.2;
   scene.add(key, key.target);

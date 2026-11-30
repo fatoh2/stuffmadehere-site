@@ -15,7 +15,7 @@
  * section px (S px per metre), as in the "Building now" look. */
 import * as THREE from 'https://esm.sh/three@0.170.0';
 import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring as stepSpring1 } from '../lib/spring';
 import { strokesFor, textWidth } from '../mechanisms/strokefont';
@@ -75,8 +75,8 @@ export function mountMethodLook(o) {
   section.append(crankEl);
 
   const makeRenderer = (canvas) => {
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const r = new THREE.WebGLRenderer({ canvas, antialias: !PHONE, alpha: true });
+    r.setPixelRatio(GPU_DPR);
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = true;
@@ -138,7 +138,7 @@ export function mountMethodLook(o) {
   const keyF = new THREE.DirectionalLight(0xfff4e6, 2.0);
   for (const k of [keyB, keyF]) {
     k.castShadow = true;
-    k.shadow.mapSize.set(2048, 2048);
+    k.shadow.mapSize.set(SHADOW, SHADOW);
     k.shadow.bias = -0.0002;
     k.shadow.normalBias = 0.006;
     k.shadow.radius = 5;
