@@ -10,7 +10,7 @@
  * are still the buttons that take you there; hovering one lifts it a touch. The deadbolt beside it is
  * brushed steel with slotted screws, a brass plug with the key in it, a bolt and a lamp: opening the
  * menu turns the key a quarter, draws the bolt back and lights the lamp. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
+import * as THREE from 'three';
 import { clamp } from '../lib/motor';
 import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 

@@ -8,15 +8,15 @@
  * The first shot of a visit calibrates: the note says so before it fires, the card hits the shelf's lip
  * and drops to the floor, the miss is measured and the second shot lands. Pointing at a row puts its
  * thumbnail on the shelf, so the preview and the landing are one object. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { EffectComposer } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/RenderPass.js';
-import { GTAOPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, loadHDR, ready3d, changed, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, changed, idleCalm, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const G = 9.81;
 const CW0 = 0.36; // card, m (16:9), upright, facing the viewer
@@ -602,7 +602,7 @@ export function mountLauncherLook(o) {
     bodyIn.position.x = S.kick * 0.012;
     pusher.position.x = 0.19 - S.kick * 0.06;
     if (S.phase !== 'spin' && S.phase !== 'fly' && S.phase !== 'aim') S.rpm = Math.max(0, S.rpm - dt * 0.8);
-    S.spin += dt * (S.rpm * 70 + 0.2);
+    S.spin += dt * (S.rpm * 70 + 0.2 * calmK); // the idle roll stops when nobody is near (idleCalm)
     for (const r of rollers) r.g.rotation.y = S.spin * r.dir;
   }
 
@@ -627,12 +627,15 @@ export function mountLauncherLook(o) {
 
   let visible = false;
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.2 }).observe(section);
+  const calm = idleCalm(section);
+  let calmK = 1;
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
     if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
+    calmK = calm(now, dt);
     step(dt);
     if (changed(renderer, scene, cam)) composer.render(); // a still launcher is not redrawn
     placeCap();

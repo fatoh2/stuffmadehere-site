@@ -13,8 +13,8 @@
  * The room, the frame, the platen and the egg rig are drawn behind the text; the head and the arm in front of the
  * paper, so the front roller sits over the slip and the arm's shadow falls on it. A point on z = 0 lands on its own
  * section px (S px per metre), as in the "Building now" look. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring as stepSpring1 } from '../lib/spring';

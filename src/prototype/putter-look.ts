@@ -10,15 +10,15 @@
  * turns to that line and swings; in the last of the downswing the face turns toward the cup (a red line
  * on the turf shows where it points) and a governor sets the pace, so the ball drops. Past 40 degrees
  * even this club misses. Each make lifts the pin out and cuts the cup further away. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { EffectComposer } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/RenderPass.js';
-import { GTAOPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'https://esm.sh/three@0.170.0/examples/jsm/postprocessing/OutputPass.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, loadHDR, ready3d, changed, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, loadHDR, ready3d, changed, idleCalm, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const DEG = 180 / Math.PI;
 const FACE_MAX = 40 / DEG;
@@ -471,8 +471,11 @@ export function mountPutterLook(o) {
   let wait = 0;
   let touched = false; // once the visitor has putted, the robot stops putting by itself
   let idleWait = 3.5; // seconds the ball sits on the tee, on screen, before the robot shows a putt itself
+  let demos = 0; // three putts by itself, then it waits for the visitor (an idle putter is not redrawn)
   let drag = null;
   let flagShake = 0;
+  const calm = idleCalm(section);
+  let flagAmp = -1;
   let lineA = 0; // how much the lines on the turf show
   let showMaths = false;
   const faceTrace = [];
@@ -766,7 +769,8 @@ export function mountPutterLook(o) {
       if (wait <= 0) startReset(false);
     } else if (phase === 'reset') {
       stepReset(dt);
-    } else if (phase === 'idle' && !drag && !touched && (idleWait -= dt) <= 0) {
+    } else if (phase === 'idle' && !drag && !touched && demos < 3 && (idleWait -= dt) <= 0) {
+      demos++;
       // counted only while the ball waits on the tee on screen, so a visitor always gets a turn between the robot's putts
       badPutt();
       if (st) st.demo = true;
@@ -844,12 +848,17 @@ export function mountPutterLook(o) {
     facePlate.rotation.y = -face.p;
     horn.rotation.y = -face.p;
     pinG.rotation.z = Math.sin(now / 1000 * 30) * 0.06 * flagShake;
-    const fp = flagGeo.attributes.position;
-    for (let i = 0; i < fp.count; i++) {
-      const x0 = flagBase[i * 3];
-      fp.setZ(i, Math.sin(x0 * 22 + now / 1000 * 4) * 0.012 * (x0 + 0.1) * 5);
+    // the flag waves while someone is around (idleCalm); a flag at rest is not rewritten, so changed() can skip the frame
+    const amp = calm(now, dt);
+    if (amp > 0 || flagAmp !== 0) {
+      const fp = flagGeo.attributes.position;
+      for (let i = 0; i < fp.count; i++) {
+        const x0 = flagBase[i * 3];
+        fp.setZ(i, Math.sin(x0 * 22 + now / 1000 * 4) * 0.012 * (x0 + 0.1) * 5 * amp);
+      }
+      fp.needsUpdate = true;
     }
-    fp.needsUpdate = true;
+    flagAmp = amp;
 
     // the lines on the turf
     if (phase === 'aim' && drag) {

@@ -11,8 +11,8 @@
  *    red level line on the frame shows what is left of the tilt. A readout on the stand gives both.
  * The room and the stand are drawn once into a canvas behind the text; the gantry and the bezel into a
  * transparent canvas in front of it, so the cup can carry a part and the bezel can overlap the video. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring } from '../lib/spring';
 import { rbox, brushedMap, grain, loadHDR, ready3d, changed, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';

@@ -11,7 +11,7 @@
  * the chest's face stays a true rectangle: a point on the face plane z = 0 lands on its own section px.
  * Something pulled out by p is the face scaled by L / (L - p) about the camera's axis, which is how the
  * DOM fronts follow their drawers. World units are CSS px at the face, about a millimetre. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
+import * as THREE from 'three';
 import { rbox, brushedMap, grain, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { cue } from '../lib/sound';
 

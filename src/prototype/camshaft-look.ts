@@ -7,8 +7,8 @@
  * order. Each cam drives a roller follower: a pushrod through a bronze bushing in a guide rail, with an
  * extension spring pulling it back onto the cam. A bearing bracket at every year. Seen from a little
  * above so the lobes read as they turn; shadows fall on the page behind. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { mergeGeometries } from 'https://esm.sh/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rbox, brushedMap, loadHDR, ready3d, mergeStatic, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 
 const TAU = Math.PI * 2;

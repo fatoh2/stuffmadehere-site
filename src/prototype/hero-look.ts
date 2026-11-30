@@ -14,7 +14,7 @@
  * page, no clamps; when the cut is done its frame is frozen to a picture and its WebGL context let go.
  * The cut is the page's own path (src/mechanisms/cnc.ts), on a height map that the stock's mesh is displaced by.
  * The heading stays in the page as text, transparent over the picture. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
+import * as THREE from 'three';
 import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { spindle } from '../lib/sound';
 import { addTicker } from '../lib/loop';

@@ -14,19 +14,22 @@
  * The behaviour: while you hold the ball the hoop moves to the far side, so a throw needs a real
  * save; the path the ball would have taken and where the hoop was are drawn; a made basket
  * rattles the rim and kicks the net; a long save replays at 1/4 speed. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { RGBELoader } from 'https://esm.sh/three@0.170.0/examples/jsm/loaders/RGBELoader.js';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
-import { mergeGeometries } from 'https://esm.sh/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js';
+import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// real light for the metal to reflect: Poly Haven HDRIs (CC0), a photo studio and a machine shop
-export const HDRI = (n) => `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/${n}_1k.hdr`;
-export const PANO = (n) => `https://cdn.polyhaven.com/asset_img/primary/${n}.png?width=1920&format=webp`;
+// ?nophone, ?nomerge and ?polyhaven turn the phone tier, the merged still parts and the self-hosted workshop off, to measure each against itself
+const SPEED_Q = new URLSearchParams(location.search);
+/* real light for the metal to reflect: Poly Haven HDRIs (CC0), a photo studio and a machine shop. The workshop's light and
+ * panorama are served from this site (public/proto): the light halved to 512 px, 446 kB instead of 1.7 MB, because the
+ * hero waits for it and on a slow phone that wait was its download */
+const OWN = !SPEED_Q.has('polyhaven');
+export const HDRI = (n) => (OWN && n === 'workshop' ? '/proto/workshop-512.hdr' : `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/${n}_1k.hdr`);
+export const PANO = (n) => (OWN && n === 'workshop' ? '/proto/workshop.webp' : `https://cdn.polyhaven.com/asset_img/primary/${n}.png?width=1920&format=webp`);
 export const SHOP_ROT = 1.2; // turns the workshop so the bench and the white brick wall sit behind the rig
 /* speed, the phone tier: on a touch phone the 3D draws at most 1.5 device pixels per CSS pixel (the GPU-bound looks ran
  * 60% faster at 1.5 than at 2), without antialiasing, with 1024 px shadow maps; 2D overlays keep their full sharpness */
-// ?nophone and ?nomerge turn the phone tier and the merged still parts off, to measure each against itself
-const SPEED_Q = new URLSearchParams(location.search);
 export const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 768 && !SPEED_Q.has('nophone');
 export const GPU_DPR = Math.min(devicePixelRatio, PHONE ? 1.5 : 2);
 export const SHADOW = PHONE ? 1024 : 2048;
@@ -99,11 +102,14 @@ export function mergeStatic(group, keep = []) {
     group.add(one);
   }
 }
-// writes numbers into k in order; done() says whether any differs from what k held (the last frame's numbers)
+/* writes numbers into k in order; done() says whether any differs from what k held (the last frame's numbers). Numbers
+ * count to 1e-5 (a hundredth of a millimetre in these scenes): a spring or an ease toward zero keeps changing its last
+ * digits for minutes, which would keep a still machine redrawing */
 function tracker(k) {
   let i = 0;
   let diff = false;
-  const put = (v) => {
+  const put = (x) => {
+    const v = Math.round(x * 1e5);
     if (k[i] !== v) {
       k[i] = v;
       diff = true;
@@ -125,6 +131,23 @@ function tracker(k) {
 /* speed: for a look that runs every frame, whether anything drawn differs from its last drawn frame: what is visible and
  * where, the camera, geometry, materials, textures, lights, the canvas size. A still machine then costs no drawing; the
  * canvas keeps showing its last picture. (A shader uniform animated by hand would be missed: none of these looks has one.) */
+/* speed: idle motion (the putter's flag, the launcher's idle roll) runs while someone is around the machine and eases out
+ * after `secs` with no pointer, wheel or key over it, so changed() can skip the still frames. Call it once a frame; it
+ * gives 1 (moving) to 0 (still). Coming back on screen counts as someone around */
+export function idleCalm(el, secs = 5) {
+  let still = 0;
+  let k = 1;
+  let seen = -1e9;
+  const wake = () => (still = 0);
+  for (const e of ['pointermove', 'pointerdown', 'wheel', 'keydown']) el.addEventListener(e, wake, { passive: true });
+  return (now, dt) => {
+    if (now - seen > 500) still = 0;
+    seen = now;
+    still += dt;
+    k = still < secs ? Math.min(1, k + dt / 0.6) : Math.max(0, k - dt / 1.5);
+    return k;
+  };
+}
 const lastFrame = new WeakMap();
 const MAPS = ['map', 'emissiveMap', 'alphaMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'normalMap', 'displacementMap', 'aoMap'];
 export function changed(renderer, scene, cam) {
@@ -173,7 +196,8 @@ export function changed(renderer, scene, cam) {
     }
   });
   for (const m of mats) {
-    put(m.version);
+    // three.js draws a see-through two-sided material in two passes and bumps its version for each: every drawn frame would ask for the next
+    if (!(m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass)) put(m.version);
     put(+m.visible);
     put(m.opacity);
     for (const c of [m.color, m.emissive]) put(c ? c.r + c.g * 2 + c.b * 4 : -1);
@@ -685,7 +709,12 @@ export function mountHoopLooks(variant, o) {
     const r = (RR - (RR - 0.12) * f) * (1 + netShow.s * 0.28 * Math.sin(Math.PI * f));
     out.set(Math.cos(th) * r + netShow.sw * f * f, -NET_D * f * (1 + netShow.s * 0.22), Math.sin(th) * r);
   }
+  const netDrawn = { s: NaN, sw: NaN };
   function updateNet() {
+    // speed: a net at rest is not rebuilt (a new instance matrix makes changed() redraw the whole rig)
+    if (Math.abs(netShow.s - netDrawn.s) < 1e-5 && Math.abs(netShow.sw - netDrawn.sw) < 1e-5) return;
+    netDrawn.s = netShow.s;
+    netDrawn.sw = netShow.sw;
     let n = 0;
     for (let k = 0; k < NK - 1; k++)
       for (let i = 0; i < NN; i++)
@@ -737,6 +766,7 @@ export function mountHoopLooks(variant, o) {
   let mirror = null;
   let interacted = false;
   let nextAuto = 1.6;
+  let demos = 0; // the rig shows three throws by itself, then waits for the visitor (an idle rig is not redrawn)
   const rackAt = { x: 0, y: 0, on: false };
   let rackGoneAt = -9;
   let textTop = Infinity; // px: on a phone the drawn paths stop above the text
@@ -904,7 +934,10 @@ export function mountHoopLooks(variant, o) {
     rackBall.scale.setScalar(Math.max(0.01, ease(refill)));
     if (!held && !balls.some((b) => b.state === 'fly')) {
       // when nobody throws, a ball comes in from the side the hoop is not on
-      if (!interacted && simT > nextAuto) autoThrow();
+      if (!interacted && demos < 3 && simT > nextAuto) {
+        demos++;
+        autoThrow();
+      }
     }
     const n = 4;
     const h = dt / n;

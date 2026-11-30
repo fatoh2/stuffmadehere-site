@@ -10,8 +10,8 @@
  * cut the gantry parks and the rest of the peel drops onto the heap. "Peel it again" lays a fresh skin.
  * The room is drawn behind the text; the skin, the gantry and the peel in front of it. A point on z = 0 lands on
  * its own section px (S px per metre), as in the "Building now" look. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { onVisible } from '../lib/visible';

@@ -11,7 +11,7 @@
  * section, click to go there, drag the carriage to scrub. The tuning panel gets a live trace of the
  * target and the page, so changing P, I and D shows the overshoot it causes. Desktop only, like the
  * servo itself. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
+import * as THREE from 'three';
 import { addTicker } from '../lib/loop';
 import { cue } from '../lib/sound';
 import { clamp } from '../lib/motor';

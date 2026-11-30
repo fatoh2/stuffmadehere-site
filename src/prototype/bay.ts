@@ -6,8 +6,8 @@
  * layout position to the world, and rect(el) gives an element's layout box (offsets, so reveal transforms
  * do not move it). A machine adds its parts to `scene`, registers a step with `tick` (return true when
  * something moved) and the bay renders only when something changed. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { addTicker } from '../lib/loop';
 import { onVisible } from '../lib/visible';

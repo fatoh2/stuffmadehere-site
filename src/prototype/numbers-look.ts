@@ -8,8 +8,8 @@
  * a counter and its reset knob throws every drum forward to zero, then it counts up again.
  * The engraved text stays in the page; the plate, the drums and the room are drawn behind it. A point on z = 0
  * lands on its own section px (S px per metre), as in the "Building now" look. */
-import * as THREE from 'https://esm.sh/three@0.170.0';
-import { GroundedSkybox } from 'https://esm.sh/three@0.170.0/examples/jsm/objects/GroundedSkybox.js';
+import * as THREE from 'three';
+import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { rbox, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { onVisible } from '../lib/visible';
 import { addTicker } from '../lib/loop';
