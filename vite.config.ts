@@ -7,7 +7,9 @@ export default defineConfig(({ command }) => {
   // PROTOTYPE: before first paint, hide the home page's plain title when the C3 hero will mill it (main.ts drops the class once the 3D is up)
   // and start the workshop light the hero waits for (hoop-looks.ts HDRI('workshop')) now, not after the scripts: on slow 4G it was the hero's last wait
   const hdr = `q.has('polyhaven')?'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/workshop_1k.hdr':'/proto/workshop-512.hdr'`;
-  const heroWait = `<script>(()=>{const q=new URLSearchParams(location.search),v=q.get('variant')??'${proto}',o=q.get('only');if(v==='C3'&&(!o||o.split(',').includes('hero'))){document.documentElement.classList.add('proto-hero-wait');const l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=${hdr};document.head.append(l)}})()</script>`;
+  // and keep the servo axis's 56 px gutter (servo-look.ts, same conditions as servo.ts) from the start: added after the hero, it pushed the whole page left
+  const m = `(s)=>matchMedia(s).matches`;
+  const heroWait = `<script>(()=>{const q=new URLSearchParams(location.search),v=q.get('variant')??'${proto}',o=q.get('only'),m=${m},h=document.documentElement;if(v==='C3'&&(!o||o.split(',').includes('hero'))){h.classList.add('proto-hero-wait');const l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=${hdr};document.head.append(l)}if(v==='C3'&&(!o||o.split(',').includes('servo'))&&m('(hover: hover) and (pointer: fine)')&&!m('(prefers-reduced-motion: reduce)'))h.classList.add('proto-servo-gutter')})()</script>`;
   return {
     define: { __PROTO__: JSON.stringify(proto) },
     plugins: proto ? [{ name: 'proto-hero-wait', transformIndexHtml: (html: string, ctx: { filename: string }) => (ctx.filename.endsWith('index.html') ? html.replace('</head>', `${heroWait}</head>`) : html) }] : [],

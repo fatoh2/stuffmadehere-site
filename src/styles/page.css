@@ -797,7 +797,11 @@ html:not(.js) .lock__list a { font-size: var(--step-small); font-family: var(--f
 .proto-hero-wait .hero__mark { visibility: hidden; } /* until the 3D router's first picture (vite.config.ts, main.ts) */
 .hero.proto-bay > :not(.bay) { position: relative; z-index: 1; }
 .hero.proto-bay .replay { position: absolute; }
-.hero.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.hero.proto-bay .bay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; transition: opacity 0.3s var(--ease-out); }
+/* while the 3D loads, the hero is the router bed's own blue (sampled from its first picture) instead of today's photo plate,
+   and the canvas stays out until it has drawn (it is blank while the workshop light loads), then fades in over it */
+.proto-hero-wait .hero { background: linear-gradient(90deg, #5293ca, #1c73b6); }
+.proto-hero-wait .hero.proto-bay .bay { opacity: 0; }
 .hero.proto-bay .hero__lead { text-shadow: 0 1px 2px rgba(0, 20, 50, 0.45); }
 @media (max-width: 47.99em) { .hero.proto-bay .replay { position: static; } }
 
