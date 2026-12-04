@@ -735,6 +735,11 @@ export function mountHoopLooks(variant, o) {
   const ballMap = ballTexture(renderer);
   const balls = [];
   let nextId = 1;
+  // never drawn, never disposed: three.js compiles hidden meshes with the scene, so the balls' shader is built before the
+  // first throw and outlives the last ball (the first ball, and the first after the last one faded, froze the page 0.3-0.5 s)
+  const warmBall = new THREE.Mesh(ballGeo, new THREE.MeshStandardMaterial({ map: ballMap, roughness: 0.62, metalness: 0, transparent: true }));
+  warmBall.visible = false;
+  scene.add(warmBall);
   function newBall(x, y) {
     const mat = new THREE.MeshStandardMaterial({ map: ballMap, roughness: 0.62, metalness: 0, transparent: true });
     const mesh = new THREE.Mesh(ballGeo, mat);
@@ -753,7 +758,9 @@ export function mountHoopLooks(variant, o) {
   }
 
   /* ---------- state ---------- */
-  const hx = axis(0, 7, 34);
+  // 10 m/s and 60 m/s² across: at 7 and 34 many flicks came down out of its reach (300 random flicks on the page, with the
+  // planner below: 79% → 94% made at desktop size, 89% → 95% on a phone, not counting balls that hit the cannon)
+  const hx = axis(0, 10, 60);
   const hy = axis(0, 3.5, 22);
   const shake = { a: 0, v: 0 };
   let tx = 0;
@@ -816,17 +823,27 @@ export function mountHoopLooks(variant, o) {
     }
     return pts;
   }
+  // whether the hoop, from where it is and as fast as it is going now, gets there before the ball (its own motor run forward)
+  function arrives(a, x, t, tol) {
+    const q = { ...a };
+    for (let s = 0; s < t; s += 1 / 240) stepAxis(q, x, 1 / 240);
+    return Math.abs(q.p - x) < tol;
+  }
+  const makes = (p, plane) => {
+    const x = clamp(p.x, L.xmin, L.xmax);
+    return Math.abs(x - p.x) < 0.1 && arrives(hx, x, p.t, 0.08) && arrives(hy, plane, p.t, 0.03);
+  };
+  // the highest catch height the hoop can really make; if none, the one it misses by least
   function choosePlane(b) {
-    const apex = b.vy > 0 ? b.y + (b.vy * b.vy) / (2 * G) : b.y;
     let best = null;
-    for (const drop of [0.3, 0.55, 0.85, 1.2, 1.7, 2.4]) {
-      const plane = clamp(apex - drop, L.ymin, L.ymax);
+    for (let i = 0; i < 16; i++) {
+      const plane = L.ymax - ((L.ymax - L.ymin) * i) / 15;
       const p = cross(b, plane);
       if (!p) continue;
+      if (makes(p, plane)) { b.plane = plane; return; }
       const x = clamp(p.x, L.xmin, L.xmax);
       const short = Math.max(0, Math.abs(x - hx.p) - reachIn(p.t, hx), Math.abs(plane - hy.p) - reachIn(p.t, hy)) + Math.abs(x - p.x);
       if (!best || short < best.short) best = { plane, short };
-      if (short === 0) break;
     }
     b.plane = best ? best.plane : null;
   }
@@ -859,7 +876,8 @@ export function mountHoopLooks(variant, o) {
       shot.y1 = hy.p;
       const travel = Math.abs(shot.x1 - shot.hoop0.x);
       if (shot.fired) { if (!window.__noCatch) window.setTimeout(() => o.onCatch?.(b), shot.cannon ? 1500 : 900); } // headless clips stay on the shot
-      else if (!reduce && travel > 1.1 && (!shot.auto || simT - lastReplay > 9)) replay = { wait: 0.55, shot };
+      // no replay in the workshop look: its rewind and close-up moved the whole section after a catch (owner, 2026-12-04)
+      else if (!SHOP && !reduce && travel > 1.1 && (!shot.auto || simT - lastReplay > 9)) replay = { wait: 0.55, shot };
     }
   }
 
@@ -867,9 +885,12 @@ export function mountHoopLooks(variant, o) {
     let best = null;
     for (const b of balls) {
       if (b.state !== 'fly') continue;
-      if (b.plane == null) choosePlane(b);
-      if (b.plane == null) continue;
-      const p = cross(b, b.plane);
+      // re-planned every frame: a catch the hoop can no longer make moves to one it can, instead of being chased to the end
+      let p = b.plane != null && cross(b, b.plane);
+      if (!p || !makes(p, b.plane)) {
+        choosePlane(b);
+        p = b.plane != null && cross(b, b.plane);
+      }
       if (!p) { b.plane = null; continue; }
       if (!best || p.t < best.t) best = { x: p.x, t: p.t, plane: b.plane };
     }
