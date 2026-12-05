@@ -1111,9 +1111,10 @@ export function mountHeroLook(o) {
       head.x = parkX;
       head.z = parkZ;
       if (still) finishNow();
-      else if (fontsIn) start();
+      else if (fontsIn && !hold) start();
     } else finishNow();
   }
+  let hold = !!o.hold; // a heading built ahead of time (heading-look's prepare) shows its stock and waits for run() to cut
   const ro = new ResizeObserver(settle);
   ro.observe(bed ? hero : mark);
   void document.fonts.ready.then(() => {
@@ -1121,7 +1122,7 @@ export function mountHeroLook(o) {
     if (gone) return;
     if (laidW && !still) {
       layout();
-      start();
+      if (!hold) start();
     } else settle();
   });
 
@@ -1151,8 +1152,15 @@ export function mountHeroLook(o) {
       mark.classList.add('is-live');
       for (const c of mark.querySelectorAll(':scope > canvas')) if (c !== canvas) c.remove();
     }
-    if (!bed && state === 'done') freeze();
+    if (state === 'done') {
+      if (!bed) freeze();
+      else if (!doneTold) {
+        doneTold = true;
+        o.onDone?.(); // the hero's cut is over: main.ts gets the machines below ready while nothing moves
+      }
+    }
   }
+  let doneTold = false;
   function freeze() {
     // the last frame as a plain picture, and the WebGL context let go: a page has only so many
     const c = document.createElement('canvas');
@@ -1187,7 +1195,8 @@ export function mountHeroLook(o) {
     };
   return {
     run() {
-      if (state === 'cut' || state === 'approach' || gone) return;
+      hold = false;
+      if (state === 'cut' || state === 'approach' || gone || !laidW || !fontsIn) return; // not laid out yet: settle() starts it
       start();
     },
     dispose() {

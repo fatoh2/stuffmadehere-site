@@ -1351,11 +1351,21 @@ export function mountHoopLooks(variant, o) {
   let last = performance.now();
   let manual = false; // headless captures step the frames by hand
   let insetShown = false;
+  // ready ahead while off screen (main.ts: once the hero's cut is over): its shaders compile and one hidden frame uploads the
+  // textures and builds the shadow shaders, which stalled the first visible frame
+  let warmOk = false;
+  let warmed = false;
+  o.warm?.then(() => (warmOk = true));
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible || manual || !ready3d(renderer, scene, cam)) return;
+    if (manual || (!visible && !warmOk) || !ready3d(renderer, scene, cam)) return;
+    if (!visible) {
+      if (!warmed) renderer.render(scene, cam);
+      warmed = true;
+      return;
+    }
     tick(dt);
     meter?.frame(now);
   }

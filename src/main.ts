@@ -85,8 +85,35 @@ const hoopProto = variant !== 'A' && (variant !== 'C3' || c3('hoop'));
 // then is loaded, built and compiled only once its section is within a screen of the view
 let heroUp = (): void => {};
 const heroShown = c3('hero') ? new Promise<void>((res) => (heroUp = res)) : Promise.resolve();
+const waiting = new Set<{ el: Element; go: () => void }>(); // sections not mounted yet, for the loader below
 const near = <T>(el: Element, start: () => T | PromiseLike<T>): Promise<T> =>
-  heroShown.then(() => new Promise<void>((res) => onceInView(el, res, 0, '100% 0px'))).then(start);
+  heroShown
+    .then(() => new Promise<void>((res) => {
+      const w = { el, go: () => void (waiting.delete(w) && res()) };
+      waiting.add(w);
+      onceInView(el, w.go, 0, '100% 0px');
+    }))
+    .then(start);
+// once the hero's cut is over (at most 20 s) and the page is idle, what is below gets ready ahead, one piece per idle
+// moment: the hoop draws a first frame off screen, its heading's router is built, and the sections within about three
+// screens mount. Each is a 0.1-0.5 s stall that otherwise landed as the hoop scrolled in.
+let heroDone = (): void => {};
+const heroCutOver = c3('hero') ? new Promise<void>((res) => { heroDone = res; window.setTimeout(res, 20000); }) : Promise.resolve();
+const idle = (): Promise<void> => new Promise((res) => ('requestIdleCallback' in window ? requestIdleCallback(() => res(), { timeout: 1500 }) : setTimeout(res, 300)));
+const pause = (ms: number): Promise<void> => new Promise((res) => setTimeout(res, ms));
+const warm = heroCutOver.then(idle);
+let prepareHeading = (): void => {};
+void warm.then(async () => {
+  await pause(300); // the hoop's own warm frame goes first (prototype/hoop-looks.ts)
+  await idle();
+  prepareHeading();
+  const top = (w: { el: Element }): number => w.el.getBoundingClientRect().top;
+  for (const w of [...waiting].filter((w) => top(w) < 3.5 * innerHeight).sort((a, b) => top(a) - top(b))) {
+    await pause(400);
+    await idle();
+    w.go();
+  }
+});
 // PROTOTYPE: in C3, "Building now" (gantry and gimbal) is the 3D version, dev only
 type NowLook = { gimbal: { play(): void }; assembly: { start(): void } };
 let nowLook: NowLook | null = null;
@@ -113,7 +140,7 @@ if (hoopProto) {
   let real: HoopHandle | null = null;
   hoop = { fire: (x, y, c) => real?.fire(x, y, c), stats: () => real?.stats() ?? { made: 0, shots: 0 }, maths: (on) => real?.maths(on) };
   void near(miss, () => import('./prototype/hoop-looks')).then((m) => {
-    real = m.mountHoopLooks(variant, { section: miss, canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), fire: c3('hoop') ? $('#fire') : null, hint: document.querySelector('.miss__hint'), head: $('#miss-h') });
+    real = m.mountHoopLooks(variant, { section: miss, canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), fire: c3('hoop') ? $('#fire') : null, hint: document.querySelector('.miss__hint'), head: $('#miss-h'), warm });
     if (firePending) real.fire(0, 0, 0.6);
   });
 } else {
@@ -253,7 +280,8 @@ void fetchLive().then((live) => {
   if (sub) sub.textContent = `Stuff Made Here · live from YouTube, ${live.asOf} · drums roll when the plate comes into view`;
 });
 // PROTOTYPE (branch prototype/hoop-looks): in C3 the name is milled on a 3D router bed, dev and preview builds only
-const heroLook = c3('hero') ? import('./prototype/hero-look').then((m) => m.mountHeroLook({ hero: $('#top'), mark: $('#heroMark') })) : null;
+const heroLook = c3('hero') ? import('./prototype/hero-look').then((m) => m.mountHeroLook({ hero: $('#top'), mark: $('#heroMark'), onDone: heroDone })) : null;
+heroLook?.catch(heroDone);
 if (c3('hero')) {
   // the plain title waits hidden until the router's first picture is up (shown at once if the 3D fails to load, after 15 s if it never draws), so the old title never shows first;
   // vite.config.ts puts the same class on from an inline script in index.html, before first paint
@@ -273,7 +301,10 @@ if (c3('hero')) {
 }
 const heroCut = heroLook ? { run: () => void heroLook.then((l) => l.run()) } : mountCnc($('#heroMark'), { seconds: 5, textureUrl: '/parts/milled.jpg', textureScale: 0.55 });
 // PROTOTYPE (branch prototype/hoop-looks): in C3 the heading is milled in 3D like the hero, dev and preview builds only
-if (c3('hoop') || c3('headings')) void import('./prototype/heading-look').then((m) => m.mountHeadingLook($('#miss-h'), { seconds: 2.2 }));
+if (c3('hoop') || c3('headings'))
+  void import('./prototype/heading-look').then((m) => {
+    prepareHeading = m.mountHeadingLook($('#miss-h'), { seconds: 2.2 }).prepare;
+  });
 else mountCnc($('#miss-h'), { seconds: 2.2 });
 const egg = c3('method') ? null : mountEgg($('#method-h'));
 
