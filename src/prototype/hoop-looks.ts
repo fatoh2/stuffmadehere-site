@@ -794,20 +794,33 @@ export function mountHoopLooks(variant, o) {
     if (b.x > hi) { b.x = hi; b.vx = -Math.abs(b.vx) * 0.6; }
     if (b.y > L.H - BR) { b.y = L.H - BR; b.vy = -Math.abs(b.vy) * 0.5; }
   }
-  // where a ball crosses a height on the way down, walls and ceiling included
-  function cross(b, plane) {
+  // the hoop's catch heights, top down
+  const PLANES = 16;
+  const planeY = (i) => L.ymax - ((L.ymax - L.ymin) * i) / (PLANES - 1);
+  // where a ball comes down through each catch height (walls and ceiling included), until it would touch the floor or the cannon.
+  // Only where it drops in from 15 cm above at least: one that barely tops the rim was missed when the hoop sat a hair high
+  const DROP = 0.15;
+  function crossings(b) {
+    const out = [];
+    if (Math.max(b.top ?? b.y, b.y + (b.vy > 0 ? (b.vy * b.vy) / (2 * G) : 0)) < L.ymin + DROP) return out; // never as high as the hoop
+    let top = Math.max(b.top ?? b.y, b.y); // a ball already past its peak keeps the height it came from
     const q = { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
+    const hit = cannon?.touches(BR);
     const h = 1 / 240;
-    for (let t = 0; t < 3; t += h) {
+    let age = b.age;
+    let i = 0;
+    for (let t = h; t < 3 && i < PLANES; t += h) {
       const py = q.y;
       q.vy -= G * h;
       q.x += q.vx * h;
       q.y += q.vy * h;
+      age += h;
       walls(q);
-      if (q.vy < 0 && py >= plane && q.y < plane) return { x: q.x, t: t + h };
-      if (q.y < BR) return null;
+      if (q.y < BR || (hit && !(b.cannon && age < 0.45) && hit(q.x, q.y))) break;
+      top = Math.max(top, q.y);
+      if (q.vy < 0) for (; i < PLANES && q.y < planeY(i); i++) if (py >= planeY(i) && top >= planeY(i) + DROP) out.push({ x: q.x, t, plane: planeY(i) });
     }
-    return null;
+    return out;
   }
   function pathOf(b) {
     const q = { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
@@ -829,33 +842,79 @@ export function mountHoopLooks(variant, o) {
     for (let s = 0; s < t; s += 1 / 240) stepAxis(q, x, 1 / 240);
     return Math.abs(q.p - x) < tol;
   }
-  const makes = (p, plane) => {
-    const x = clamp(p.x, L.xmin, L.xmax);
-    return Math.abs(x - p.x) < 0.1 && arrives(hx, x, p.t, 0.08) && arrives(hy, plane, p.t, 0.03);
-  };
-  // the highest catch height the hoop can really make; if none, the one it misses by least
-  function choosePlane(b) {
-    let best = null;
-    for (let i = 0; i < 16; i++) {
-      const plane = L.ymax - ((L.ymax - L.ymin) * i) / 15;
-      const p = cross(b, plane);
-      if (!p) continue;
-      if (makes(p, plane)) { b.plane = plane; return; }
-      const x = clamp(p.x, L.xmin, L.xmax);
-      const short = Math.max(0, Math.abs(x - hx.p) - reachIn(p.t, hx), Math.abs(plane - hy.p) - reachIn(p.t, hy)) + Math.abs(x - p.x);
-      if (!best || short < best.short) best = { plane, short };
+  // the hoop's start for a catch: where it is now, or at rest where it catches the ball thrown before
+  const startX = (from) => (from ? { ...hx, p: clamp(from.x, L.xmin, L.xmax), v: 0 } : hx);
+  const startY = (from) => (from ? { ...hy, p: from.plane, v: 0 } : hy);
+  function makes(c, from) {
+    const x = clamp(c.x, L.xmin, L.xmax);
+    const t = c.t - (from ? from.t : 0);
+    if (Math.abs(x - c.x) >= 0.1 || t <= 0) return false;
+    const ax = startX(from);
+    const ay = startY(from);
+    // past the motors' reach (from rest; at most top speed when moving) there is no need to run them
+    const far = (a, d, tol) => Math.abs(d - a.p) > (a.v ? a.vmax * t : reachIn(t, a)) + tol;
+    if (far(ax, x, 0.08) || far(ay, c.plane, 0.03)) return false;
+    return arrives(ax, x, t, 0.08) && arrives(ay, c.plane, t, 0.03);
+  }
+  // the catch a ball is planned for: the one it had while still makeable, else the highest makeable, else the one missed by least
+  function planFor(b, from) {
+    const cs = crossings(b);
+    let c = b.plane != null && cs.find((q) => q.plane === b.plane);
+    if (!c || !makes(c, from)) c = cs.find((q) => makes(q, from));
+    if (!c) {
+      const ax = startX(from);
+      const ay = startY(from);
+      let short = Infinity;
+      for (const q of cs) {
+        const t = Math.max(0, q.t - (from ? from.t : 0));
+        const x = clamp(q.x, L.xmin, L.xmax);
+        const s = Math.max(0, Math.abs(x - ax.p) - reachIn(t, ax), Math.abs(q.plane - ay.p) - reachIn(t, ay)) + Math.abs(x - q.x);
+        if (s < short) { short = s; c = q; }
+      }
     }
-    b.plane = best ? best.plane : null;
+    b.plane = c ? c.plane : null;
+    return c || null;
+  }
+  // the balls in the air are caught one after another, in the order they were thrown, each from where the one before is caught
+  function plan() {
+    let first = null;
+    let last = null;
+    for (const b of balls.filter((q) => q.state === 'fly').sort((p, q) => p.t0 - q.t0)) {
+      const c = planFor(b, last);
+      if (!c) continue;
+      first ??= c;
+      last = c;
+    }
+    return { first, last };
+  }
+  // a shot the hoop could not make is changed, as little as it takes, into one it can: the hoop never misses (owner, 2026-12-05).
+  // Turns (degrees) and speed factors, tried smallest change first; a cannon ball keeps its barrel's direction
+  const NUDGES = [0, 2, -2, 4, -4, 7, -7, 10, -10, 14, -14, 19, -19, 25, -25, 32, -32, 40, -40, 50, -50, 62, -62]
+    .flatMap((d) => [1, 0.96, 1.04, 0.92, 1.08, 0.87, 1.14, 0.8, 1.22, 0.72, 1.32, 0.64, 1.45, 1.6].map((k) => [(d * Math.PI) / 180, k]))
+    .sort((p, q) => Math.abs(p[0]) + Math.abs(Math.log(p[1])) - Math.abs(q[0]) - Math.abs(Math.log(q[1])));
+  function aim(b, vx, vy, turn, from) {
+    const a = Math.atan2(vy, vx);
+    const s = Math.hypot(vx, vy);
+    for (const [da, k] of NUDGES) {
+      if (da && !turn) continue;
+      b.vx = Math.cos(a + da) * Math.min(15, s * k);
+      b.vy = Math.sin(a + da) * Math.min(15, s * k);
+      if (crossings(b).some((c) => makes(c, from))) return true;
+    }
+    b.vx = vx;
+    b.vy = vy;
+    return false;
   }
 
   function release(b, vx, vy, extra = {}) {
     const sp = Math.hypot(vx, vy);
     const k = sp > 15 ? 15 / sp : 1;
-    b.vx = vx * k;
-    b.vy = vy * k;
+    const ok = aim(b, vx * k, vy * k, !extra.cannon, plan().last);
     b.w = -b.vx / BR * 0.35;
     b.state = 'fly';
     b.plane = null;
+    b.t0 = simT;
+    if (!ok && !extra.cannon) { b.state = 'loose'; return; } // dropped, or tossed nowhere near the hoop's heights: not a shot
     shots++;
     drawDisplay(made, shots);
     shot = { b, t0: simT, from: { x: b.x, y: b.y }, hoop0: { x: hx.p, y: hy.p }, miss: pathOf(b), made: false, tCatch: 0, x1: hx.p, fade: 1, ...extra };
@@ -882,20 +941,11 @@ export function mountHoopLooks(variant, o) {
   }
 
   function controller() {
-    let best = null;
-    for (const b of balls) {
-      if (b.state !== 'fly') continue;
-      // re-planned every frame: a catch the hoop can no longer make moves to one it can, instead of being chased to the end
-      let p = b.plane != null && cross(b, b.plane);
-      if (!p || !makes(p, b.plane)) {
-        choosePlane(b);
-        p = b.plane != null && cross(b, b.plane);
-      }
-      if (!p) { b.plane = null; continue; }
-      if (!best || p.t < best.t) best = { x: p.x, t: p.t, plane: b.plane };
-    }
-    if (held && mirror != null) { tx = clamp(mirror, L.xmin, L.xmax); ty = L.ymax; }
-    else if (best) { tx = clamp(best.x, L.xmin, L.xmax); ty = best.plane; }
+    // re-planned every frame: a catch the hoop can no longer make moves to one it can, instead of being chased to the end.
+    // A ball in the air comes before mirroring the next one in the hand (that left the first one to fall)
+    const best = plan().first;
+    if (best) { tx = clamp(best.x, L.xmin, L.xmax); ty = best.plane; }
+    else if (held && mirror != null) { tx = clamp(mirror, L.xmin, L.xmax); ty = L.ymax; }
     else if (cannonAim) { tx = clamp(cannonAim.x, L.xmin, L.xmax); ty = clamp(cannonAim.y, L.ymin, L.ymax); }
   }
 
@@ -924,6 +974,7 @@ export function mountHoopLooks(variant, o) {
     b.x += b.vx * h;
     b.y += b.vy * h;
     walls(b);
+    b.top = Math.max(b.top ?? b.y, b.y);
     if (cannon) cannon.collide(b, BR);
     if (b.y < BR) {
       b.y = BR;
@@ -942,6 +993,7 @@ export function mountHoopLooks(variant, o) {
         b.vy = Math.abs(b.vy) * 0.42;
         b.vx += Math.sign(dx) * 1.3;
         b.plane = null;
+        b.top = b.y;
         cue.pawl();
       }
     }

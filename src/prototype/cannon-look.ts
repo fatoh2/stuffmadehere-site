@@ -643,8 +643,7 @@ export function mountCannon(o) {
 
   /** loose balls bounce off the cannon: the barrel, the block, the beam, the post and the actuator, in the ball's plane */
   const segs = [];
-  function collide(b, R) {
-    if (b.cannon && b.age < 0.45) return; // still leaving the barrel
+  function shape() {
     const a = Math.PI - elev.p;
     const dx = Math.cos(a);
     const dy = Math.sin(a);
@@ -659,13 +658,29 @@ export function mountCannon(o) {
     const bx = Math.cos(a) * LUG.x - Math.sin(a) * LUG.y;
     const by = Math.sin(a) * LUG.x + Math.cos(a) * LUG.y;
     segs.push([px - 0.42, py - 0.33, px + bx, py + by, 0.032]);
-    for (const [x0, y0, x1s, y1s, r] of segs) {
-      const ux = x1s - x0;
-      const uy = y1s - y0;
-      const ll = ux * ux + uy * uy;
-      const t = ll > 0 ? clamp(((b.x - x0) * ux + (b.y - y0) * uy) / ll, 0, 1) : 0;
-      const qx = x0 + ux * t;
-      const qy = y0 + uy * t;
+    return segs;
+  }
+  // the nearest point of a part to x, y (one array reused: the planner asks thousands of times a frame)
+  const near = [0, 0];
+  function onSeg([x0, y0, x1s, y1s], x, y) {
+    const ux = x1s - x0;
+    const uy = y1s - y0;
+    const ll = ux * ux + uy * uy;
+    const t = ll > 0 ? clamp(((x - x0) * ux + (y - y0) * uy) / ll, 0, 1) : 0;
+    near[0] = x0 + ux * t;
+    near[1] = y0 + uy * t;
+    return near;
+  }
+  /** for paths not flown yet (hoop-looks' planner): whether a ball at x, y would touch the cannon as it stands now */
+  function touches(R) {
+    const s = shape().map((g) => g.slice());
+    return (x, y) => s.some((g) => { const [qx, qy] = onSeg(g, x, y); return Math.hypot(x - qx, y - qy) < g[4] + R; });
+  }
+  function collide(b, R) {
+    if (b.cannon && b.age < 0.45) return; // still leaving the barrel
+    for (const g of shape()) {
+      const r = g[4];
+      const [qx, qy] = onSeg(g, b.x, b.y);
       let nx = b.x - qx;
       let ny = b.y - qy;
       const d = Math.hypot(nx, ny);
@@ -689,7 +704,7 @@ export function mountCannon(o) {
     draw(g2, scr, label, col, cw);
     drawInset(g2, scr, label, col, cw);
   };
-  const handle = { place, update, draw: drawAll, inset, collide, demo, press, letGo, solve, state: () => ({ level, holding, auto, loaded, tShot: +tShot.toFixed(2), elev: +((elev.p * 180) / Math.PI).toFixed(1), pivot: { ...pivot } }) };
+  const handle = { place, update, draw: drawAll, inset, collide, touches, demo, press, letGo, solve, state: () => ({ level, holding, auto, loaded, tShot: +tShot.toFixed(2), elev: +((elev.p * 180) / Math.PI).toFixed(1), pivot: { ...pivot } }) };
   window.__cannon = handle;
   return handle;
 }
