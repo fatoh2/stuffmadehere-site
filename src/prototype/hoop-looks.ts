@@ -949,7 +949,7 @@ export function mountHoopLooks(variant, o) {
     else if (cannonAim) { tx = clamp(cannonAim.x, L.xmin, L.xmax); ty = clamp(cannonAim.y, L.ymin, L.ymax); }
   }
 
-  function stepBall(b, h) {
+  function stepBall(b, h, rim0) {
     b.age += h;
     if (b.state === 'held') return;
     if (b.state === 'made') {
@@ -985,7 +985,9 @@ export function mountHoopLooks(variant, o) {
       b.w = -b.vx / BR;
     }
     b.rot += b.w * h;
-    if (b.state === 'fly' && b.vy < 0 && py >= hy.p && b.y < hy.p) {
+    // above the rim before this step and below it after: the rim's height before counts too, or a rim rising back from a
+    // millimetre overshoot past a falling ball within one step let it through unseen
+    if (b.state === 'fly' && b.vy < 0 && py >= rim0 && b.y < hy.p) {
       const dx = b.x - hx.p;
       if (Math.abs(dx) < RR - BR * 0.5) score(b, dx);
       else if (Math.abs(dx) < RR + BR) {
@@ -1017,6 +1019,7 @@ export function mountHoopLooks(variant, o) {
     for (let i = 0; i < n; i++) {
       simT += h;
       const pv = hx.v;
+      const rim0 = hy.p;
       stepAxis(hx, tx, h);
       stepAxis(hy, ty, h);
       const acc = (hx.v - pv) / h;
@@ -1026,7 +1029,7 @@ export function mountHoopLooks(variant, o) {
       netV.s += netV.v * h;
       shake.v += (-300 * shake.a - 10 * shake.v) * h;
       shake.a += shake.v * h;
-      for (const b of balls.slice()) stepBall(b, h);
+      for (const b of balls.slice()) stepBall(b, h, rim0);
     }
     for (const b of balls.slice()) if (b.op <= 0) kill(b);
     frames.push({ t: simT, hx: hx.p, hy: hy.p, sh: shake.a, ns: netV.s, sw: netV.sw, balls: balls.map((b) => ({ id: b.id, x: b.x, y: b.y, rot: b.rot })) });
