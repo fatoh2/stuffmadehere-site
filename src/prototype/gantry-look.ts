@@ -8,7 +8,7 @@
  * brings the three pages the site does have and the gantry sets each one where the layout wants it. On a narrow
  * screen the parts come down from above the top edge. The motion plan is today's (src/mechanisms/pickplace.ts). */
 import { mountBay } from './bay';
-import { loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
+import { onLight, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { addTicker } from '../lib/loop';
 
@@ -48,13 +48,9 @@ export function mountGantryLook({ section, path = '', ready = Promise.resolve() 
   const sf = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera();
   let dirty = 2;
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(rf);
-    sf.environment = pm.fromEquirectangular(tex).texture;
+  onLight(rf, 'workshop', (env) => {
+    sf.environment = env;
     sf.environmentRotation.y = -SHOP_ROT + Math.PI;
-    tex.dispose();
-    pm.dispose();
     dirty = 2;
   });
   const keyF = new THREE.DirectionalLight(0xfff4e6, 2.0);
@@ -383,7 +379,7 @@ export function mountGantryLook({ section, path = '', ready = Promise.resolve() 
   });
 
   addTicker((dt) => {
-    if (!bay.visible || !ready3d(rf, sf, cam)) return;
+    if (!ready3d(rf, sf, cam) || !bay.visible) return; // in this order: it gets ready while hidden
     if (!held) stepAssembly(dt);
     // the conveyor slides off to the right once the last part is down
     const was = conveyorIn.t;

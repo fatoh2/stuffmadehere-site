@@ -15,8 +15,9 @@ import { mountOdometers } from './mechanisms/odometer';
 import { mountDrawers } from './mechanisms/drawers';
 import { fetchLive, millions } from './lib/live';
 import { latest } from './data/videos';
-import { reducedMotion, onceInView } from './lib/visible';
+import { reducedMotion, onceInView, onVisible } from './lib/visible';
 import { mountSoundToggle } from './lib/sound';
+import { idle, inTurn, holdTurns, LIVE } from './lib/idle';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 
@@ -82,38 +83,29 @@ const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 const hoopProto = variant !== 'A' && (variant !== 'C3' || c3('hoop'));
 // PROTOTYPE speed: the hero's router gets the GPU first. Every other 3D machine waits for its first picture (at most 15 s),
-// then is loaded, built and compiled only once its section is within a screen of the view
+// then is loaded and built in an idle turn (lib/idle.ts), nearest first and only while the page sits still, the whole page
+// ahead: building the next machine as one arrives stalled the one just coming into view. Android keeps too few 3D machines
+// live for that (LIVE), so there each is built within a screen of the view
 let heroUp = (): void => {};
 const heroShown = c3('hero') ? new Promise<void>((res) => (heroUp = res)) : Promise.resolve();
-const waiting = new Set<{ el: Element; go: () => void }>(); // sections not mounted yet, for the loader below
-const near = <T>(el: Element, start: () => T | PromiseLike<T>): Promise<T> =>
+const turn = (el: Element): Promise<void> => new Promise((res) => inTurn(res, undefined, el));
+const near = <T>(el: Element, load: () => Promise<T>): Promise<T> =>
   heroShown
-    .then(() => new Promise<void>((res) => {
-      const w = { el, go: () => void (waiting.delete(w) && res()) };
-      waiting.add(w);
-      onceInView(el, w.go, 0, '100% 0px');
-    }))
-    .then(start);
+    .then(() => new Promise<void>((res) => void onceInView(el, res, 0, LIVE < 16 ? '100% 0px' : '2000% 0px')))
+    .then(() => turn(el))
+    .then(load)
+    .then((m) => turn(el).then(() => m)); // building it waits for its own turn: by the time the code is here the page may be moving
 // once the hero's cut is over (at most 20 s) and the page is idle, what is below gets ready ahead, one piece per idle
-// moment: the hoop draws a first frame off screen, its heading's router is built, and the sections within about three
-// screens mount. Each is a 0.1-0.5 s stall that otherwise landed as the hoop scrolled in.
+// turn, nearest the view first: the hoop's heading's router is built, the sections mount (near, above),
+// and each machine compiles its shaders and draws one hidden frame (prototype/hoop-looks.ts ready3d, warmHidden). Each
+// is a 0.1-0.5 s stall that otherwise landed as its machine scrolled in.
 let heroDone = (): void => {};
 const heroCutOver = c3('hero') ? new Promise<void>((res) => { heroDone = res; window.setTimeout(res, 20000); }) : Promise.resolve();
-const idle = (): Promise<void> => new Promise((res) => ('requestIdleCallback' in window ? requestIdleCallback(() => res(), { timeout: 1500 }) : setTimeout(res, 300)));
-const pause = (ms: number): Promise<void> => new Promise((res) => setTimeout(res, ms));
-const warm = heroCutOver.then(idle);
+const warm = heroCutOver.then(() => idle());
+// or sooner, once the hero has left the view: the visitor is on the way down
+holdTurns(Promise.race([warm, new Promise<void>((res) => onVisible($('#top'), (v) => void (v || res()), 0))]));
 let prepareHeading = (): void => {};
-void warm.then(async () => {
-  await pause(300); // the hoop's own warm frame goes first (prototype/hoop-looks.ts)
-  await idle();
-  prepareHeading();
-  const top = (w: { el: Element }): number => w.el.getBoundingClientRect().top;
-  for (const w of [...waiting].filter((w) => top(w) < 3.5 * innerHeight).sort((a, b) => top(a) - top(b))) {
-    await pause(400);
-    await idle();
-    w.go();
-  }
-});
+inTurn(() => prepareHeading()); // first: a job with no place on the page goes before the rest
 // PROTOTYPE: in C3, "Building now" (gantry and gimbal) is the 3D version, dev only
 type NowLook = { gimbal: { play(): void }; assembly: { start(): void } };
 let nowLook: NowLook | null = null;
@@ -121,13 +113,14 @@ let playPending = false; // Watch pressed before the 3D gimbal is up: it plays w
 if (c3('now')) {
   // the gantry builds the text, so it is hidden from first paint (layout kept); shown anyway if the 3D never arrives
   $('#now').classList.add('proto-bay', 'proto-hold');
+  let show = 0;
   void near($('#now'), () => {
-    const show = window.setTimeout(() => $('#now').classList.remove('proto-hold'), 8000);
-    return import('./prototype/now-look').then((m) => {
-      nowLook = m.mountNowLook({ section: $('#now'), videoId: latest.id, title: latest.title });
-      window.clearTimeout(show);
-      if (playPending) nowLook.gimbal.play();
-    });
+    show = window.setTimeout(() => $('#now').classList.remove('proto-hold'), 8000);
+    return import('./prototype/now-look');
+  }).then((m) => {
+    nowLook = m.mountNowLook({ section: $('#now'), videoId: latest.id, title: latest.title });
+    window.clearTimeout(show);
+    if (playPending) nowLook.gimbal.play();
   });
 }
 const gimbal = c3('now') ? { play: () => (nowLook ? nowLook.gimbal.play() : (playPending = true)) } : mountGimbal($('#gimbal'), latest.id, latest.title);
@@ -140,7 +133,7 @@ if (hoopProto) {
   let real: HoopHandle | null = null;
   hoop = { fire: (x, y, c) => real?.fire(x, y, c), stats: () => real?.stats() ?? { made: 0, shots: 0 }, maths: (on) => real?.maths(on) };
   void near(miss, () => import('./prototype/hoop-looks')).then((m) => {
-    real = m.mountHoopLooks(variant, { section: miss, canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), fire: c3('hoop') ? $('#fire') : null, hint: document.querySelector('.miss__hint'), head: $('#miss-h'), warm });
+    real = m.mountHoopLooks(variant, { section: miss, canvas: $('#rig'), score: $('#score'), rack: document.getElementById('rack'), bottom: document.querySelector<HTMLElement>('.miss__bottom'), fire: c3('hoop') ? $('#fire') : null, hint: document.querySelector('.miss__hint'), head: $('#miss-h') });
     if (firePending) real.fire(0, 0, 0.6);
   });
 } else {
@@ -148,9 +141,9 @@ if (hoopProto) {
 }
 if (import.meta.env.DEV) void import('./prototype/switcher').then((m) => m.mountSwitcher(variant));
 // PROTOTYPE (branch prototype/hoop-looks): in C3 the lock is a machined cutaway cylinder and a steel deadbolt, dev and preview builds only
-if (c3('lock') || new URLSearchParams(location.search).has('lockLook')) void heroShown.then(() => import('./prototype/lock-look')).then((m) => m.mountLockLook({ nav: $('#lock') }));
+if (c3('lock') || new URLSearchParams(location.search).has('lockLook')) void near($('#lock'), () => import('./prototype/lock-look')).then((m) => m.mountLockLook({ nav: $('#lock') }));
 // PROTOTYPE (branch prototype/hoop-looks): in C3 the servo scroll is a belt-driven axis down the right edge, dev and preview builds only
-if (c3('servo') || new URLSearchParams(location.search).has('servoLook')) void heroShown.then(() => import('./prototype/servo-look')).then((m) => m.mountServoLook({ servo, panel: document.getElementById('servoPanel') }));
+if (c3('servo') || new URLSearchParams(location.search).has('servoLook')) void near(document.body, () => import('./prototype/servo-look')).then((m) => m.mountServoLook({ servo, panel: document.getElementById('servoPanel') }));
 // PROTOTYPE (branch prototype/hoop-looks): in C3 the button fires a 3D ball cannon (prototype/cannon-look.ts), dev and preview builds only
 if (c3('hoop'))
   $('#fire').addEventListener('click', (e) => {
@@ -197,9 +190,10 @@ const assembly = c3('now') ? { start: () => nowLook?.assembly.start() } : mountP
 
 /* ---------- all the videos: the camshaft and the launcher ---------- */
 // PROTOTYPE: in C3 the shaft is drawn in 3D by the prototype, from the mechanism's own state, dev only
-let camLook: { frame(s: CamFrame): void } | null = null;
+let camLook: { frame(s: CamFrame): void; hidden(s: CamFrame): void } | null = null;
 mountCamshaft({
   frame: c3('all') ? (s) => camLook?.frame(s) : undefined,
+  hidden: c3('all') ? (s) => camLook?.hidden(s) : undefined,
   ledger: $('#ledger'),
   shaftEl: $('#camshaft'),
   preview: $('#preview'),
@@ -217,11 +211,13 @@ if (c3('all')) {
   const showFlatShaft = (): void => $('#ledger').classList.remove('proto-hold');
   void near($('#all'), () => {
     window.setTimeout(showFlatShaft, 8000);
-    void import('./prototype/launcher-look').then((m) =>
-      m.mountLauncherLook({ section: $('#all'), button: $('#fireRandom'), note: document.querySelector('.launcher p') }),
-    );
-    return import('./prototype/camshaft-look').then((m) => (camLook = m.mountCamshaftLook({ section: $('#all') })));
-  }).catch(showFlatShaft);
+    return import('./prototype/camshaft-look');
+  })
+    .then((m) => (camLook = m.mountCamshaftLook({ section: $('#all') })))
+    .catch(showFlatShaft);
+  void near($('#all'), () => import('./prototype/launcher-look')).then((m) =>
+    m.mountLauncherLook({ section: $('#all'), button: $('#fireRandom'), note: document.querySelector('.launcher p') }),
+  );
 }
 
 /* ---------- how a build goes: Geneva drive and plotter ---------- */
@@ -254,12 +250,10 @@ if (c3('drawers')) {
   };
   void near($('#drawers'), () => {
     const hold = window.setTimeout(flatDrawers, 8000);
-    return import('./prototype/drawers-look').then((m) => {
-      if (flat) return;
-      window.clearTimeout(hold);
-      m.mountDrawersLook({ section: $('#drawers'), cabinet: $('#cabinet'), scrollTo: (y: number) => servo.scrollTo(y) });
-    });
-  }).catch(flatDrawers);
+    return import('./prototype/drawers-look').finally(() => window.clearTimeout(hold));
+  })
+    .then((m) => void (flat || m.mountDrawersLook({ section: $('#drawers'), cabinet: $('#cabinet'), scrollTo: (y: number) => servo.scrollTo(y) })))
+    .catch(flatDrawers);
 } else mountDrawers($('#cabinet'));
 // PROTOTYPE (branch prototype/hoop-looks): in C3 the nameplate's counters are 3D drum counters, dev and preview builds only
 let numLook: { set(k: string, t: string): void } | null = null;

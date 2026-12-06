@@ -33,31 +33,203 @@ export const SHOP_ROT = 1.2; // turns the workshop so the bench and the white br
 export const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 768 && !SPEED_Q.has('nophone');
 export const GPU_DPR = Math.min(devicePixelRatio, PHONE ? 1.5 : 2);
 export const SHADOW = PHONE ? 1024 : 2048;
-// speed: each light file is fetched and decoded once for every look on the page (each WebGL context still prefilters its own)
+// speed: each light file is fetched and decoded once for every look on the page
 const hdrs = {};
-export const loadHDR = (n) =>
+const loadHDR = (n) =>
   (hdrs[n] ??= new RGBELoader().loadAsync(HDRI(n)).then((t) => {
     t.mapping = THREE.EquirectangularReflectionMapping;
     return t;
   }));
-/* speed: a look's frame loop returns early until this is true. A scene's first picture (and its first after the light or
- * fog changes) waits while its shaders compile off the main thread (KHR_parallel_shader_compile), so the page keeps
- * scrolling instead of freezing; the loop's dirty flags are still set when it draws. It also makes the renderer redraw
- * its shadow maps only when something they show moved. */
-const compiled = new WeakMap();
-export function ready3d(renderer, scene, cam, target = null) {
+/* a machine's light: `set` gets the light file prefiltered for reflections, now and again each time its WebGL context comes
+ * back (new light also makes every look get ready and redraw). The first machine on the page prefilters it on its own
+ * graphics context (two shaders and some 25 passes, 60-400 ms); the numbers are read back once and the rest only upload
+ * them. A page may keep only LIVE contexts, and the machines nearest the view have them: opening one more lets the
+ * farthest go, and once the page sits still after a scroll the ones now nearest come back. */
+const pool = [];
+const lost = (m) => m.r.getContext().isContextLost();
+function share() {
+  // a canvas not in the page yet is being mounted; one that left it has been let go for good
+  for (let i = pool.length; i--; ) if (!pool[i].el.isConnected && lost(pool[i])) pool.splice(i, 1);
+  const far = new Map(pool.map((m) => [m, m.el.isConnected ? away(m.el) : 0]));
+  const by = [...pool].sort((a, b) => far.get(a) - far.get(b));
+  const back = by.slice(0, LIVE).filter(lost);
+  let room = LIVE - pool.filter((m) => !lost(m)).length;
+  for (const m of by.slice(LIVE).reverse()) if (room < back.length && !lost(m)) { m.ext?.loseContext(); room++; }
+  for (const m of back.slice(0, Math.max(0, room))) setTimeout(() => lost(m) && m.ext?.restoreContext()); // after the loss above is done
+}
+let sharing = false;
+addEventListener('scroll', () => {
+  if (sharing) return;
+  sharing = true;
+  inTurn(() => ((sharing = false), share()));
+}, { passive: true });
+const prefiltered = {}; // name -> the prefiltered light read back, or null where it cannot be read: then each machine prefilters its own
+async function readBack(renderer, rt) {
+  const { width, height } = rt;
+  const data = new Uint16Array(width * height * 4);
+  await renderer.readRenderTargetPixelsAsync(rt, 0, 0, width, height, data);
+  return { data, width, height };
+}
+export function onLight(renderer, name, set) {
+  const el = renderer.domElement;
+  const gone = () => renderer.getContext().isContextLost(); // run again once it is back
+  const run = async () => {
+    let give; // set for the first machine to ask: it hands the light to the rest
+    const got = await (prefiltered[name] ?? void (prefiltered[name] = new Promise((res) => (give = res))));
+    const tex = await loadHDR(name);
+    if (gone()) return give?.(null);
+    if (got) {
+      const env = new THREE.DataTexture(got.data, got.width, got.height, THREE.RGBAFormat, THREE.HalfFloatType, THREE.CubeUVReflectionMapping, undefined, undefined, THREE.LinearFilter, THREE.LinearFilter, 1, THREE.LinearSRGBColorSpace);
+      env.needsUpdate = true;
+      return set(env);
+    }
+    const pm = new THREE.PMREMGenerator(renderer);
+    const rt = pm.fromEquirectangular(tex);
+    tex.dispose();
+    pm.dispose();
+    give?.(readBack(renderer, rt).catch(() => null));
+    set(rt.texture);
+  };
+  el.addEventListener('webglcontextrestored', () => {
+    renderer.shadowMap.needsUpdate = true;
+    run();
+  });
+  run();
+  pool.push({ r: renderer, el, ext: renderer.getContext().getExtension('WEBGL_lose_context') });
+  share();
+}
+/* the workshop behind a machine. Speed: the photo is softened and wrapped on its dome once for the page (0.1-0.3 s; eight
+ * machines each did their own), `set` places this machine's own mesh of it */
+const ROOM_FILTER = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
+const rooms = {};
+async function makeRoom(filter, wash) {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.src = PANO('workshop');
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const x = c.getContext('2d');
+  x.filter = filter;
+  x.drawImage(img, 0, 0);
+  x.filter = 'none';
+  x.fillStyle = wash;
+  x.fillRect(0, 0, c.width, c.height);
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new GroundedSkybox(t, 2.7, 60);
+}
+export function onRoom(scene, set, filter = ROOM_FILTER, wash = 'transparent') {
+  void (rooms[filter] ??= makeRoom(filter, wash).catch(() => null)).then((room) => {
+    if (!room) return; // no photo: the machine stands in front of its plain background
+    const sky = new THREE.Mesh(room.geometry, new THREE.MeshBasicMaterial({ map: room.material.map, depthWrite: false, fog: false }));
+    sky.position.y = 2.7 - 0.01;
+    sky.renderOrder = -10; // drawn first, so what is see-through lands on top of it
+    set(sky);
+    scene.add(sky);
+    prepared.delete(scene); // the room's shader and picture are new: it gets ready again, in pieces
+  });
+}
+/* speed: a look's frame loop returns early until this is true. A scene's first frame (and its first after the light or fog
+ * changes) costs 0.1-1.5 s: its shaders compile, and every part's first use blocks for a few ms more. So before it, the
+ * look's frame is drawn in pieces nobody sees (prepare, below), each once the page has sat still (lib/idle.ts): off screen
+ * in turns of about 8 ms, on screen about 24 ms a frame. It also makes the renderer redraw its shadow maps only when
+ * something they show moved. A look that draws through a composer passes it. */
+const prepared = new WeakMap();
+const onScreen = (el) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+};
+export function ready3d(renderer, scene, cam, composer = null) {
   shadowsOnChange(renderer);
-  let c = compiled.get(scene);
+  const lost = () => renderer.getContext().isContextLost();
+  if (lost()) return false;
+  let c = prepared.get(scene);
   if (!c || c.env !== scene.environment || c.fog !== scene.fog) {
     const run = (c = { env: scene.environment, fog: scene.fog, ok: false });
-    compiled.set(scene, c);
-    // a composer draws the scene into a target (pass its readBuffer): shaders there skip tone mapping, so they differ
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.compileAsync(scene, cam).then(() => (run.ok = true));
-    renderer.setRenderTarget(prev);
+    const seen = new WeakMap();
+    run.step = (ms) => (run.ok = prepare(renderer, () => (composer ? composer.render() : renderer.render(scene, cam)), scene, seen, ms));
+    prepared.set(scene, run);
+    const over = () => run.ok || lost() || prepared.get(scene) !== run;
+    const turn = () => {
+      run.step(8);
+      inTurn(turn, over, renderer.domElement, true);
+    };
+    inTurn(turn, over, renderer.domElement, true);
   }
+  if (!c.ok && settled() && onScreen(renderer.domElement)) c.step(24);
   return c.ok;
+}
+/* one piece of a first frame: draws it, but skips each part already drawn in an earlier piece, the rest once `ms` is up,
+ * and any part whose shader the driver is still compiling. three.js asks for a new shader's error log before its first use,
+ * which waits for the compile; here that question is answered with "not yet" instead, so the compiles run side by side off
+ * the main thread. Being the real frame it covers shadow, clipping and composer shaders too, which compileAsync leaves
+ * out. Hidden parts are in it (a ball that shows up mid-run cost 50-100 ms right then); only one corner pixel is drawn
+ * to. True once nothing is left. */
+const NOT_YET = Symbol('still compiling');
+function prepare(renderer, draw, scene, seen, ms) {
+  const gl = renderer.getContext();
+  const direct = renderer.renderBufferDirect;
+  let spent = 0; // ms on first uses only: walking the scene alone can take 8 ms on a busy computer, one part a piece
+  let left = false;
+  renderer.renderBufferDirect = (cam, sc, geometry, material, object, group) => {
+    const key = material.id + '|' + material.side; // a see-through two-sided part is drawn once per side
+    const done = seen.get(object) ?? new Set();
+    if (done.has(key)) return;
+    if (spent > ms) return void (left = true);
+    const t = performance.now();
+    try {
+      direct(cam, sc, geometry, material, object, group);
+      seen.set(object, done.add(key));
+    } catch (e) {
+      if (e !== NOT_YET) throw e;
+      left = true;
+    }
+    spent += performance.now() - t;
+  };
+  if (renderer.extensions.has('KHR_parallel_shader_compile'))
+    gl.getProgramInfoLog = (p) => {
+      if (!gl.getProgramParameter(p, 0x91b1)) throw NOT_YET; // COMPLETION_STATUS_KHR
+      return WebGL2RenderingContext.prototype.getProgramInfoLog.call(gl, p);
+    };
+  const undo = [];
+  unhide(scene, undo);
+  const test = renderer.getScissorTest();
+  const box = renderer.getScissor(new THREE.Vector4());
+  renderer.setScissor(0, 0, 1, 1);
+  renderer.setScissorTest(true);
+  renderer.shadowMap.needsUpdate = true;
+  try {
+    draw();
+  } finally {
+    renderer.renderBufferDirect = direct;
+    delete gl.getProgramInfoLog;
+    for (const u of undo) u();
+    renderer.setScissor(box);
+    renderer.setScissorTest(test);
+    renderer.shadowMap.needsUpdate = true; // these shadow maps are in pieces
+  }
+  return !left;
+}
+// shows every hidden part and stops parts out of the camera's sight being left out; a light stays out where it or a group
+// above it is hidden, so the shaders are built for the lights the scene really has
+function unhide(o, undo, off = false) {
+  off ||= !o.visible;
+  const { visible, frustumCulled } = o;
+  o.visible = !o.isLight || !off;
+  o.frustumCulled = false;
+  undo.push(() => Object.assign(o, { visible, frustumCulled }));
+  for (const c of o.children) unhide(c, undo, off);
+}
+/* speed: a machine that is built but not in view yet gets ready (in idle turns) and draws its first whole frame off screen,
+ * so it is there as it scrolls in. Call it from the frame loop while hidden, with the ready3d check and the frame to draw. */
+const warmed = new WeakMap();
+export function warmHidden(scene, ready, draw) {
+  if (!ready() || warmed.get(scene) === prepared.get(scene)) return;
+  warmed.set(scene, prepared.get(scene)); // a light or fog that arrives later means new shaders: drawn again
+  draw();
 }
 function shadowsOnChange(r) {
   if (r.__shadowsOnChange) return;
@@ -260,6 +432,7 @@ function casters(scene, k) {
 }
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
+import { away, inTurn, LIVE, settled } from '../lib/idle';
 import { mountCannon } from './cannon-look';
 
 const G = 9.81;
@@ -270,10 +443,10 @@ const INK = '21,22,26';
 const BLUE = '29,111,196';
 
 const reachIn = (T, a) => (T < (2 * a.vmax) / a.amax ? (a.amax * T * T) / 4 : a.vmax * T - (a.vmax * a.vmax) / a.amax);
-// the hoop rides its motor through a soft, critically damped coupling (about 50 ms): a start or a stop eases in instead of
+// the hoop rides its motor through a soft, critically damped coupling (about 33 ms; 50 felt slow, owner 2026-12-06): a start or a stop eases in instead of
 // jumping to full acceleration in one step, and it never swings past where it stops (it overshot by mm and wobbled back).
 // mp and mv are the motor's own position and speed; the planner runs this same step forward
-const SOFT = 40;
+const SOFT = 60;
 const drive = (p, vmax, amax) => ({ ...axis(p, vmax, amax), mp: p, mv: 0 });
 function stepDrive(a, target, dt) {
   const p = a.p;
@@ -321,16 +494,12 @@ export function mountHoopLooks(variant, o) {
   renderer.localClippingEnabled = CAD;
 
   const scene = new THREE.Scene();
-  scene.environment = studio(renderer);
+  if (!SHOP) scene.environment = studio(renderer); // until the light file is here; the workshop's already is, and this took 0.1-0.3 s
   scene.environmentIntensity = look === 'shop' ? 0.7 : 0.95;
-  loadHDR(SHOP ? 'workshop' : 'studio_small_09').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, SHOP ? 'workshop' : 'studio_small_09', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = SHOP ? -SHOP_ROT : -0.6;
     scene.environmentIntensity = DARK ? 0.28 : 1.0;
-    tex.dispose();
-    pm.dispose();
   });
   if (CAD) scene.background = new THREE.Color(0xf2f4f7);
 
@@ -341,7 +510,7 @@ export function mountHoopLooks(variant, o) {
     0: 'blur(2.2px) contrast(0.88) brightness(1.05) saturate(0.88)',
     1: 'blur(5px) grayscale(0.7) contrast(0.5) brightness(1.22)',
     2: 'blur(4px) grayscale(0.5) contrast(0.85) brightness(0.3)',
-    3: 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)',
+    3: ROOM_FILTER,
     4: 'blur(5px) grayscale(0.85) contrast(0.5) brightness(1.22)',
     5: 'blur(4.5px) grayscale(0.55) contrast(0.85) brightness(0.3)',
   };
@@ -350,34 +519,12 @@ export function mountHoopLooks(variant, o) {
   const meter = SPLAT !== null || new URLSearchParams(location.search).has('fps') ? fpsMeter(SPLAT) : null;
   if (SPLAT !== null) mountSplat(SPLAT);
   if (SHOP && SPLAT === null) {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.width;
-      c.height = img.height;
-      const x = c.getContext('2d');
-      x.filter = SOFTEN[BG];
-      x.drawImage(img, 0, 0);
-      x.filter = 'none';
-      if (PALE) {
-        // fade the room toward the page grey so it reads as a memory of a workshop
-        x.fillStyle = 'rgba(232,233,230,0.4)';
-        x.fillRect(0, 0, c.width, c.height);
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.mapping = THREE.EquirectangularReflectionMapping;
-      t.colorSpace = THREE.SRGBColorSpace;
-      sky = new GroundedSkybox(t, 2.7, 60);
-      sky.position.y = 2.7 - 0.01;
+    onRoom(scene, (room) => {
+      sky = room;
       sky.rotation.y = SHOP_ROT;
-      sky.material.fog = false;
-      sky.renderOrder = -10; // drawn first, so the text fade and the balls land on top of it
       sky.material.transparent = skyFade < 1;
       sky.material.opacity = skyFade;
-      scene.add(sky);
-    };
-    img.src = PANO('workshop');
+    }, SOFTEN[BG], PALE ? 'rgba(232,233,230,0.4)' : undefined); // pale: the room fades toward the page grey so it reads as a memory of a workshop
   }
   function mountSplat(name) {
     // a room is placed with its capture centre on the rig's camera: a scan only looks right from near where it was filmed
@@ -777,9 +924,10 @@ export function mountHoopLooks(variant, o) {
 
   /* ---------- state ---------- */
   // 10 m/s and 60 m/s² across: at 7 and 34 many flicks came down out of its reach (300 random flicks on the page, with the
-  // planner below: 79% → 94% made at desktop size, 89% → 95% on a phone, not counting balls that hit the cannon)
-  const hx = drive(0, 10, 60);
-  const hy = drive(0, 3.5, 22);
+  // planner below: 79% → 94% made at desktop size, 89% → 95% on a phone, not counting balls that hit the cannon). 80 and 29 since
+  // the soft coupling: with it, 60 and 22 felt slow (owner, 2026-12-06); now a move takes about as long as before the coupling
+  const hx = drive(0, 10, 80);
+  const hy = drive(0, 3.5, 29);
   const shake = { a: 0, v: 0 };
   let tx = 0;
   let ty = 0;
@@ -797,6 +945,7 @@ export function mountHoopLooks(variant, o) {
   let textTop = Infinity; // px: on a phone the drawn paths stop above the text
   let cannonAim = null; // C3: while the cannon is held the hoop waits where the chosen load will come down
   let shot = null;
+  let caught = false; // a catch in this step: the hoop sets off for the next ball at once
   let showMaths = false;
   let replay = null;
   let lastReplay = -99;
@@ -860,11 +1009,11 @@ export function mountHoopLooks(variant, o) {
     }
     return pts;
   }
-  // whether the hoop, from where it is and as fast as it is going now, gets there before the ball (its own motor run forward)
-  function arrives(a, x, t, tol) {
+  // how far from there the hoop still is when the ball comes, from where it is and as fast as it is going now (its own motor run forward)
+  function short(a, x, t) {
     const q = { ...a };
     for (let s = 0; s < t; s += 1 / 240) stepDrive(q, x, 1 / 240);
-    return Math.abs(q.p - x) < tol;
+    return Math.abs(q.p - x);
   }
   // the hoop's start for a catch: where it is now, or at rest where it catches the ball thrown before
   const rest = (a, p) => ({ ...a, p, v: 0, mp: p, mv: 0 });
@@ -883,7 +1032,7 @@ export function mountHoopLooks(variant, o) {
     // across: the rail's end and the hoop's arrival together leave the ball 12 cm from the rim's middle at most (it catches to 14.5).
     // Its height a tenth of a second early, while the ball is still 12 cm above at least: a hoop still easing down to it
     // stayed above a ball that peaked just over that height, and the ball never dropped in
-    return arrives(ax, x, t, Math.min(0.08, 0.12 - off)) && arrives(ay, c.plane, t - 0.1, 0.03);
+    return short(ax, x, t) < Math.min(0.08, 0.12 - off) && short(ay, c.plane, t - 0.1) < 0.03;
   }
   // the catch a ball is planned for: the one it had while still makeable, else the highest makeable, else the one missed by least
   function planFor(b, from) {
@@ -891,14 +1040,15 @@ export function mountHoopLooks(variant, o) {
     let c = b.plane != null && cs.find((q) => q.plane === b.plane);
     if (!c || !makes(c, from)) c = cs.find((q) => makes(q, from));
     if (!c) {
+      // measured with the motors, not from rest: a hoop at full speed, a hair late for its catch, turned to one it could not make
       const ax = startX(from);
       const ay = startY(from);
-      let short = Infinity;
+      let least = Infinity;
       for (const q of cs) {
-        const t = Math.max(0, q.t - (from ? from.t : 0));
+        const t = q.t - (from ? from.t : 0);
         const x = clamp(q.x, L.xmin, L.xmax);
-        const s = Math.max(0, Math.abs(x - ax.p) - reachIn(t, ax), Math.abs(q.plane - ay.p) - reachIn(t, ay)) + Math.abs(x - q.x);
-        if (s < short) { short = s; c = q; }
+        const s = Math.max(short(ax, x, t), short(ay, q.plane, t)) + Math.abs(x - q.x);
+        if (s < least) { least = s; c = q; }
       }
     }
     b.plane = c ? c.plane : null;
@@ -953,6 +1103,7 @@ export function mountHoopLooks(variant, o) {
     b.madeT = 0;
     b.dx0 = dx;
     made++;
+    caught = true;
     drawDisplay(made, shots);
     netV.v += 9;
     shake.v += 0.5 * Math.sign(dx || 1);
@@ -1059,6 +1210,9 @@ export function mountHoopLooks(variant, o) {
       shake.v += (-300 * shake.a - 10 * shake.v) * h;
       shake.a += shake.v * h;
       for (const b of balls.slice()) stepBall(b, h, rim0);
+      // the plan has it leave for the next ball the moment one drops in; waiting for the next frame lost up to
+      // 33 ms, and a pair that needed the whole rail missed its second ball
+      if (caught) { caught = false; controller(); }
     }
     for (const b of balls.slice()) if (b.op <= 0) kill(b);
     frames.push({ t: simT, hx: hx.p, hy: hy.p, sh: shake.a, ns: netV.s, sw: netV.sw, balls: balls.map((b) => ({ id: b.id, x: b.x, y: b.y, rot: b.rot })) });
@@ -1436,21 +1590,15 @@ export function mountHoopLooks(variant, o) {
   let last = performance.now();
   let manual = false; // headless captures step the frames by hand
   let insetShown = false;
-  // ready ahead while off screen (main.ts: once the hero's cut is over): its shaders compile and one hidden frame uploads the
-  // textures and builds the shadow shaders, which stalled the first visible frame
-  let warmOk = false;
-  let warmed = false;
-  o.warm?.then(() => (warmOk = true));
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (manual || (!visible && !warmOk) || !ready3d(renderer, scene, cam)) return;
-    if (!visible) {
-      if (!warmed) renderer.render(scene, cam);
-      warmed = true;
-      return;
-    }
+    if (manual) return;
+    // ready ahead while off screen: its shaders compile and one hidden frame uploads the textures and builds the shadow
+    // shaders, which stalled the first visible frame
+    if (!visible) return void warmHidden(scene, () => ready3d(renderer, scene, cam), () => renderer.render(scene, cam));
+    if (!ready3d(renderer, scene, cam)) return;
     tick(dt);
     meter?.frame(now);
   }
@@ -1605,6 +1753,13 @@ function fpsMeter(name) {
   };
 }
 
+// n specks in random colours, 50 at a time in each: a canvas reads a new colour string in 1-4 microseconds, more than a speck takes to draw
+export function specks(x, n, colour, draw) {
+  for (let i = 0; i < n; i++) {
+    if (i % 50 === 0) x.fillStyle = colour(Math.random());
+    draw();
+  }
+}
 const grains = {}; // speed: each grain is drawn once per page (26,000 specks); every caller gets its own texture of it
 export function grain(amount) {
   const c = (grains[amount] ??= document.createElement('canvas'));
@@ -1613,11 +1768,7 @@ export function grain(amount) {
     const x = c.getContext('2d');
     x.fillStyle = '#fff';
     x.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 26000; i++) {
-      const v = 255 - Math.random() * 255 * amount * 2;
-      x.fillStyle = `rgb(${v},${v},${v})`;
-      x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
-    }
+    specks(x, 26000, (r) => { const v = 255 - r * 255 * amount * 2; return `rgb(${v},${v},${v})`; }, () => x.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2));
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

@@ -260,11 +260,20 @@ html:not(.js) .sort__bins { position: static; margin-top: 1rem; }
 .proto-bay > :where(:not(.bay)) { position: relative; z-index: 1; }
 .proto-bay > .bay { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
 .ahero.proto-bay { background: transparent; }
-.shop.proto-bay { background: transparent; }
+.shop.proto-bay { background: transparent; padding-bottom: 0.5rem; }
 .shop.proto-bay .shop__lead, .shop.proto-bay .shop__note, .shop.proto-bay .shop__tools span { color: var(--muted); }
 .shop.proto-bay .shop__floor { background: none; }
+.shop.proto-bay .shop__note { width: fit-content; margin: 1.9rem 7.4rem 0; padding: 0.35rem 0.6rem; background: rgba(232, 233, 230, 0.78); } /* under the bottom cameras, between the frame's legs, its shadows dimmed */
 .shop.proto-bay .shop__tools b { background: rgba(232, 233, 230, 0.9); color: var(--ink); }
 .shop.proto-bay .shop__tools li.is-tracked b { background: var(--accent); color: var(--accent-ink); }
+@media (max-width: 47.99em) {
+  .shop.proto-bay .shop__note { margin: 1.75rem 3.25rem 0; padding: 0.25rem 0.4rem; line-height: 1.3; }
+  .shop.proto-bay .shop__tools li { max-width: 8.75rem; } /* clear of the posts */
+  .shop.proto-bay .shop__tools b { font-size: 0.875rem; white-space: nowrap; }
+  .shop.proto-bay .shop__tools li:nth-child(n + 4) { top: 62%; }
+}
+@media (max-width: 47.99em) and (max-height: 760px) { .shop.proto-bay .shop__tools span, .shop.proto-bay .shop__note { font-size: 0.75rem; line-height: 1.2; } .shop.proto-bay .shop__tools span { margin-top: 0.2rem; } }
+@media (max-width: 63.99em) { .shop.proto-bay .shop__tools li:last-child { top: 84%; } } /* above the bottom camera */
 .builds.proto-bay { background: transparent; }
 .builds.proto-bay .sort__card { width: 88px; height: 50px; }
 .builds.proto-bay .sort__card.is-live { opacity: 0; } /* the 3D board is the picture; the link stays over it */
@@ -276,6 +285,9 @@ html:not(.js) .sort__bins { position: static; margin-top: 1rem; }
 .lab.proto-bay .lab__machine canvas { background: none; }
 .lab.proto-bay .lab__why, .lab.proto-bay .lab__rel figcaption, .lab.proto-bay .link { color: var(--muted); }
 .lab.proto-bay .button { background: var(--ink); color: var(--paper); }
+/* stacked, the title starts under the table's front edge and the text stands between its legs */
+@media (max-width: 63.99em) { .lab--jigsaw.proto-bay .lab__text { padding-inline: 2rem; } }
+@media (max-width: 47.99em) { .lab--jigsaw.proto-bay { row-gap: 2.25rem; } .lab--jigsaw.proto-bay .lab__text { padding-inline: 1.25rem; } }
 .jig3d__read { left: 12px; top: 12px; right: 12px; white-space: normal; font-size: 0.75rem; line-height: 1.35; padding: 0.45rem 1.45rem; }
 .jig3d__read[hidden] { display: none; }
 .lab.proto-bay .lab__tag { left: auto; right: 1rem; top: 1rem; bottom: auto; }

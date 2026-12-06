@@ -314,6 +314,9 @@ export function mountTrebLook({ section, canvas: cv, log }) {
   rig.add(pail);
   const tents = new THREE.Group();
   rig.add(tents);
+  // a hidden stand-in for a tent's painted face: its shader is built with the rest (hoop-looks.ts ready3d), not as the
+  // first ball lands (a 50-90 ms hitch)
+  part(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: screwTex, side: THREE.DoubleSide }), 0, 0, 0, rig).visible = false;
   const flyBall = part(new THREE.SphereGeometry(RB, 24, 16), ballMat, 0, 0, 0, rig);
   const loadBall = part(new THREE.SphereGeometry(RB, 24, 16), ballMat, 0, 0, 0, rig);
   const pouch = part(new THREE.SphereGeometry(RB * 1.18, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), leather, 0, 0, 0, rig);

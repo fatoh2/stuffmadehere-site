@@ -14,8 +14,7 @@
  * paper, so the front roller sits over the slip and the arm's shadow falls on it. A point on z = 0 lands on its own
  * section px (S px per metre), as in the "Building now" look. */
 import * as THREE from 'three';
-import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, onLight, onRoom, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring as stepSpring1 } from '../lib/spring';
 import { strokesFor, textWidth } from '../mechanisms/strokefont';
@@ -91,40 +90,21 @@ export function mountMethodLook(o) {
   const camF = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   let dirty = true;
   for (const [r, s] of [[rb, sb], [rf, sf]]) {
-    loadHDR('workshop').then((tex) => {
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      const pm = new THREE.PMREMGenerator(r);
-      s.environment = pm.fromEquirectangular(tex).texture;
+    onLight(r, 'workshop', (env) => {
+      s.environment = env;
       s.environmentRotation.y = -SHOP_ROT;
-      tex.dispose();
-      pm.dispose();
       dirty = true;
     });
   }
 
   /* ---------- the room (back): C3 ---------- */
   let sky = null;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const x = c.getContext('2d');
-    x.filter = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
-    x.drawImage(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    sky = new GroundedSkybox(t, 2.7, 60);
+  onRoom(sb, (room) => {
+    sky = room;
     sky.position.set(cw / S / 2, 2.7 - 0.01, 0);
     sky.rotation.y = SHOP_ROT + 0.9;
-    sky.material.fog = false;
-    sky.renderOrder = -10;
-    sb.add(sky);
     dirty = true;
-  };
-  img.src = PANO('workshop');
+  });
   sb.fog = new THREE.Fog(0xd6d2c6, 8, 22);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.86, map: grain(0.03) }));
   floor.rotation.x = -Math.PI / 2;

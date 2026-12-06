@@ -11,14 +11,13 @@
  * on the turf shows where it points) and a governor sets the pace, so the ball drops. Past 40 degrees
  * even this club misses. Each make lifts the pin out and cuts the cup further away. */
 import * as THREE from 'three';
-import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, loadHDR, ready3d, changed, idleCalm, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, specks, onLight, onRoom, ready3d, warmHidden, changed, idleCalm, mergeStatic, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const DEG = 180 / Math.PI;
 const FACE_MAX = 40 / DEG;
@@ -61,35 +60,14 @@ export function mountPutterLook(o) {
 
   /* ---------- the room: C3 ---------- */
   const scene = new THREE.Scene();
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT;
-    tex.dispose();
-    pm.dispose();
   });
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const x = c.getContext('2d');
-    x.filter = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
-    x.drawImage(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    const sky = new GroundedSkybox(t, 2.7, 60);
-    sky.position.y = 2.7 - 0.01;
+  onRoom(scene, (sky) => {
     sky.rotation.y = SHOP_ROT + 0.2;
-    sky.material.fog = false;
     sky.layers.set(1);
-    sky.renderOrder = -10;
-    scene.add(sky);
-  };
-  img.src = PANO('workshop');
+  });
   scene.fog = new THREE.Fog(0xd6d2c6, 8, 22);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.86, map: grain(0.03) }));
   floor.rotation.x = -Math.PI / 2;
@@ -160,11 +138,7 @@ export function mountPutterLook(o) {
       x.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)';
       x.fillRect(0, i * 128, 512, 128);
     }
-    for (let i = 0; i < 60000; i++) {
-      const l = Math.random();
-      x.fillStyle = l < 0.5 ? `rgba(18,42,22,${0.25 + Math.random() * 0.3})` : `rgba(150,180,130,${0.08 + Math.random() * 0.14})`;
-      x.fillRect(Math.random() * 512, Math.random() * 1536, 1.4, 2.2);
-    }
+    specks(x, 60000, (l) => (l < 0.5 ? `rgba(18,42,22,${0.25 + l * 0.6})` : `rgba(150,180,130,${0.08 + (l - 0.5) * 0.28})`), () => x.fillRect(Math.random() * 512, Math.random() * 1536, 1.4, 2.2));
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -998,7 +972,8 @@ export function mountPutterLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - lastT) / 1000);
     lastT = now;
-    if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
+    if (!visible) return void warmHidden(scene, () => ready3d(renderer, scene, cam, composer), () => composer.render());
+    if (!ready3d(renderer, scene, cam, composer)) return;
     step(dt, now);
     if (changed(renderer, scene, cam)) composer.render(); // a still putter is not redrawn
     overlay(now);

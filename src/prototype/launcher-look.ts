@@ -9,14 +9,13 @@
  * and drops to the floor, the miss is measured and the second shot lands. Pointing at a row puts its
  * thumbnail on the shelf, so the preview and the landing are one object. */
 import * as THREE from 'three';
-import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { cue } from '../lib/sound';
-import { rbox, brushedMap, grain, loadHDR, ready3d, changed, idleCalm, mergeStatic, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, onLight, onRoom, ready3d, warmHidden, changed, idleCalm, mergeStatic, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const G = 9.81;
 const CW0 = 0.36; // card, m (16:9), upright, facing the viewer
@@ -63,36 +62,16 @@ export function mountLauncherLook(o) {
 
   /* ---------- the room: the hoop's C3 ---------- */
   const scene = new THREE.Scene();
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT;
-    tex.dispose();
-    pm.dispose();
   });
   let sky = null;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const x = c.getContext('2d');
-    x.filter = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
-    x.drawImage(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    sky = new GroundedSkybox(t, 2.7, 60);
-    sky.position.y = 2.7 - 0.01;
+  onRoom(scene, (room) => {
+    sky = room;
     sky.rotation.y = SHOP_ROT + 0.1;
-    sky.material.fog = false;
     sky.layers.set(1); // the room is seen by the camera but not by the occlusion pass, which would darken it
-    sky.renderOrder = -10;
-    scene.add(sky);
-  };
-  img.src = PANO('workshop');
+  });
   scene.fog = new THREE.Fog(0xd6d2c6, 7, 20);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.86, map: grain(0.03) }));
   floor.rotation.x = -Math.PI / 2;
@@ -634,7 +613,8 @@ export function mountLauncherLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible || !ready3d(renderer, scene, cam, composer.readBuffer)) return;
+    if (!visible) return void warmHidden(scene, () => ready3d(renderer, scene, cam, composer), () => composer.render());
+    if (!ready3d(renderer, scene, cam, composer)) return;
     calmK = calm(now, dt);
     step(dt);
     if (changed(renderer, scene, cam)) composer.render(); // a still launcher is not redrawn

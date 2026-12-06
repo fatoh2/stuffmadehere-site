@@ -15,7 +15,7 @@
  * The cut is the page's own path (src/mechanisms/cnc.ts), on a height map that the stock's mesh is displaced by.
  * The heading stays in the page as text, transparent over the picture. */
 import * as THREE from 'three';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, onLight, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { spindle } from '../lib/sound';
 import { addTicker } from '../lib/loop';
 
@@ -57,12 +57,10 @@ export function mountHeroLook(o) {
   let dirty = true;
   let lit = false; // nothing is drawn before the workshop's light is in: no dark first frames
   let gone = false;
-  void loadHDR('workshop').then((tex) => {
+  onLight(renderer, 'workshop', (env) => {
     if (gone) return;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT + 0.8;
-    pm.dispose();
     lit = dirty = true;
   });
   const key = new THREE.DirectionalLight(0xfff2e2, 2.2);

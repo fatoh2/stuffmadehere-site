@@ -9,8 +9,7 @@
  * The engraved text stays in the page; the plate, the drums and the room are drawn behind it. A point on z = 0
  * lands on its own section px (S px per metre), as in the "Building now" look. */
 import * as THREE from 'three';
-import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, grain, onLight, onRoom, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { onVisible } from '../lib/visible';
 import { addTicker } from '../lib/loop';
 import { cue } from '../lib/sound';
@@ -35,30 +34,43 @@ function perlage() {
   const size = 1024;
   const n = 16;
   const s = size / n;
+  const R = s * 0.74;
+  // speed: four spots are turned once (40 shaded arcs a ring), then stamped into every cell at its own angle; a cell's
+  // shading is the spot's turned by its tilt. Turning every cell's arcs took 0.5 s of the mount. The spots are drawn at
+  // twice the size, so the rings stay crisp through the turn
+  const h = 2 * (Math.ceil(R) + 2);
+  const spots = Array.from({ length: 4 }, () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 2 * h;
+    const x = c.getContext('2d');
+    x.lineWidth = 4;
+    for (let r = R; r > 1; r -= 1.6) {
+      const grain = (Math.random() - 0.5) * 8;
+      for (let q = 0; q < 40; q++) {
+        const a0 = (q / 40) * TAU;
+        const v = 192 + 18 * Math.cos(2 * (a0 + TAU / 80)) * (0.4 + 0.6 * (r / R)) + grain;
+        x.strokeStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
+        x.beginPath();
+        x.arc(h, h, 2 * r, a0, a0 + TAU / 40 + 0.01);
+        x.stroke();
+      }
+    }
+    return c;
+  });
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const x = c.getContext('2d');
   x.fillStyle = '#b8b8b8';
   x.fillRect(0, 0, size, size);
-  const R = s * 0.74;
+  x.imageSmoothingQuality = 'high';
   for (let j = -1; j <= n; j++)
     for (let i = -1; i <= n; i++) {
-      const cx = i * s + s / 2;
-      const cy = j * s + s / 2;
       const tilt = 0.5 + Math.sin(i * 12.9898 + j * 78.233) * 0.25;
-      for (let r = R; r > 1; r -= 1.6) {
-        const grain = (Math.random() - 0.5) * 8;
-        for (let q = 0; q < 40; q++) {
-          const a0 = (q / 40) * TAU;
-          const v = 192 + 18 * Math.cos(2 * (a0 + TAU / 80 - tilt)) * (0.4 + 0.6 * (r / R)) + grain;
-          x.strokeStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
-          x.lineWidth = 2;
-          x.beginPath();
-          x.arc(cx, cy, r, a0, a0 + TAU / 40 + 0.01);
-          x.stroke();
-        }
-      }
+      x.setTransform(1, 0, 0, 1, i * s + s / 2, j * s + s / 2);
+      x.rotate(tilt);
+      x.drawImage(spots[(i * 7 + j * 3) & 3], -h / 2, -h / 2, h, h);
     }
+  x.setTransform(1, 0, 0, 1, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -83,40 +95,21 @@ export function mountNumbersLook(o) {
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   let dirty = true;
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT;
-    tex.dispose();
-    pm.dispose();
     dirty = true;
   });
 
   /* ---------- the room: C3 ---------- */
   let sky = null;
   let floorY = 0; // on a phone the floor comes up to just under the plate, so the cabinet is short and the room shows
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const x = c.getContext('2d');
-    x.filter = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
-    x.drawImage(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    sky = new GroundedSkybox(t, 2.7, 60);
+  onRoom(scene, (room) => {
+    sky = room;
     sky.position.set(cw / S / 2, 2.7 - 0.01 + floorY, 0);
     sky.rotation.y = SHOP_ROT - 0.6;
-    sky.material.fog = false;
-    sky.renderOrder = -10;
-    scene.add(sky);
     dirty = true;
-  };
-  img.src = PANO('workshop');
+  });
   scene.fog = new THREE.Fog(0xd6d2c6, 8, 22);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.86, map: grain(0.03) }));
   floor.rotation.x = -Math.PI / 2;

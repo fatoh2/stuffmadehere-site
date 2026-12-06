@@ -9,7 +9,8 @@
  * above so the lobes read as they turn; shadows fall on the page behind. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { rbox, brushedMap, loadHDR, ready3d, mergeStatic, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
+import { rbox, brushedMap, onLight, ready3d, warmHidden, mergeStatic, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
+import { inTurn } from '../lib/idle';
 
 const TAU = Math.PI * 2;
 const LOBE_HALF = 0.42; // rad, as the mechanism
@@ -46,13 +47,9 @@ export function mountCamshaftLook(o) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT + Math.PI; // the camera faces the other way from the launcher's
-    tex.dispose();
-    pm.dispose();
     dirty = true;
   });
   // key from the upper left and in front, as the launcher's; low enough that shadows land close
@@ -415,5 +412,12 @@ export function mountCamshaftLook(o) {
   }
 
   window.__cam3d = { preset: () => P.name, render: () => renderer.render(scene, cam) };
-  return { frame };
+  // off screen the shaft is built, compiled and drawn once ahead, each in an idle turn, not as it scrolls in (a 0.3 s stall)
+  let building = false;
+  function hidden(s) {
+    if (builtFor === P.name) return void warmHidden(scene, () => ready3d(renderer, scene, cam), () => frame(s));
+    if (!building) inTurn(() => builtFor === P.name || build(s.cams), () => builtFor === P.name, section);
+    building = true;
+  }
+  return { frame, hidden };
 }

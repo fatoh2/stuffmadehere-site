@@ -12,10 +12,9 @@
  * The room and the stand are drawn once into a canvas behind the text; the gantry and the bezel into a
  * transparent canvas in front of it, so the cup can carry a part and the bezel can overlap the video. */
 import * as THREE from 'three';
-import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
 import { axis, stepAxis, clamp } from '../lib/motor';
 import { stepSpring } from '../lib/spring';
-import { rbox, brushedMap, grain, loadHDR, ready3d, changed, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, onLight, onRoom, ready3d, warmHidden, changed, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 
 const VIEW_H = 1.5; // the section shows this many metres of wall, top to bottom
 const RAIL_Y = 54; // px from the top of the section to the middle of the gantry rail
@@ -62,40 +61,20 @@ export function mountNowLook(o) {
   const camB = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   const camF = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   for (const [r, s] of [[rb, sb], [rf, sf]]) {
-    loadHDR('workshop').then((tex) => {
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      const pm = new THREE.PMREMGenerator(r);
-      s.environment = pm.fromEquirectangular(tex).texture;
+    onLight(r, 'workshop', (env) => {
+      s.environment = env;
       s.environmentRotation.y = s === sf ? -SHOP_ROT + Math.PI : -SHOP_ROT;
-      tex.dispose();
-      pm.dispose();
       dirtyBack = true;
     });
   }
 
   /* ---------- the room (back): C3 ---------- */
   let sky = null;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const x = c.getContext('2d');
-    x.filter = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
-    x.drawImage(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    sky = new GroundedSkybox(t, 2.7, 60);
-    sky.position.y = 2.7 - 0.01;
+  onRoom(sb, (room) => {
+    sky = room;
     sky.rotation.y = SHOP_ROT + 0.35;
-    sky.material.fog = false;
-    sky.renderOrder = -10;
-    sb.add(sky);
     layout();
-  };
-  img.src = PANO('workshop');
+  });
   sb.fog = new THREE.Fog(0xd6d2c6, 8, 22);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.86, map: grain(0.03) }));
   floor.rotation.x = -Math.PI / 2;
@@ -651,7 +630,11 @@ export function mountNowLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible || !ready3d(rb, sb, camB) | !ready3d(rf, sf, camF)) return; // | not ||: both start compiling
+    if (!visible) {
+      warmHidden(sb, () => ready3d(rb, sb, camB), () => rb.render(sb, camB));
+      return void warmHidden(sf, () => ready3d(rf, sf, camF), () => rf.render(sf, camF));
+    }
+    if (!ready3d(rb, sb, camB) | !ready3d(rf, sf, camF)) return; // | not ||: both start compiling
     stepAssembly(dt);
     // the conveyor slides off to the right once the last part is down, and back in for a replay
     conveyorIn.t = clamp(conveyorIn.t + (live ? dt : -dt) * 1.6, 0, 1);

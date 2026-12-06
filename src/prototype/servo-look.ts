@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { addTicker } from '../lib/loop';
 import { cue } from '../lib/sound';
 import { clamp } from '../lib/motor';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
+import { rbox, brushedMap, onLight, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 
 const WIDTH = 56; // px, the gutter down the right edge: the page makes room for it, as for a scrollbar
 const K = 1.3; // px per model unit
@@ -47,13 +47,9 @@ export function mountServoLook({ servo, panel }) {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8c88, 0.5));
   let dirty = 3;
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT;
-    tex.dispose();
-    pm.dispose();
     dirty = 3;
   });
   const key = new THREE.DirectionalLight(0xfff6ea, 1.6);

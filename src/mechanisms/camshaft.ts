@@ -48,6 +48,8 @@ export interface CamshaftOptions {
   scrollTo: (y: number) => void;
   /** PROTOTYPE hook (branch prototype/hoop-looks): runs every frame after the shaft is drawn */
   frame?: (s: CamFrame) => void;
+  /** PROTOTYPE hook: runs every frame while the ledger is off screen and still, so a 3D shaft can get ready ahead */
+  hidden?: (s: CamFrame) => void;
 }
 
 export function mountCamshaft(o: CamshaftOptions): void {
@@ -393,7 +395,7 @@ export function mountCamshaft(o: CamshaftOptions): void {
 
   /* ---------- the loop ---------- */
   addTicker((dt, now) => {
-    if (!visible && launch.phase === 'idle') return;
+    if (!visible && launch.phase === 'idle') return void o.hidden?.({ theta, view: view.x, H, on: onRow, cams });
     if (held != null) {
       const tgt = targetFor(held);
       drive.p = theta;

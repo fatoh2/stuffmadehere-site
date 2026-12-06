@@ -7,8 +7,7 @@
  * do not move it). A machine adds its parts to `scene`, registers a step with `tick` (return true when
  * something moved) and the bay renders only when something changed. */
 import * as THREE from 'three';
-import { GroundedSkybox } from 'three/examples/jsm/objects/GroundedSkybox.js';
-import { rbox, brushedMap, grain, loadHDR, ready3d, PANO, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, onLight, onRoom, ready3d, warmHidden, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { addTicker } from '../lib/loop';
 import { onVisible } from '../lib/visible';
 
@@ -35,39 +34,20 @@ export function mountBay(section, opt = {}) {
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(FOV, 1, 0.05, 200);
   let dirty = 3;
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT;
-    tex.dispose();
-    pm.dispose();
     dirty = 3;
   });
 
   /* ---------- the room: C3 ---------- */
   let sky = null;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = img.width;
-    c.height = img.height;
-    const x = c.getContext('2d');
-    x.filter = 'blur(4.5px) grayscale(0.45) contrast(0.68) brightness(1.1)';
-    x.drawImage(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.mapping = THREE.EquirectangularReflectionMapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    sky = new GroundedSkybox(t, 2.7, 60);
+  onRoom(scene, (room) => {
+    sky = room;
     sky.position.set(cw / S / 2, 2.7 - 0.01, 0);
     sky.rotation.y = SHOP_ROT + (opt.skyTurn ?? 0.35);
-    sky.material.fog = false;
-    sky.renderOrder = -10;
-    scene.add(sky);
     dirty = 3;
-  };
-  img.src = PANO('workshop');
+  });
   scene.fog = new THREE.Fog(0xd6d2c6, 8, 22);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0xd8d6d0, roughness: 0.86, map: grain(0.03) }));
   floor.rotation.x = -Math.PI / 2;
@@ -178,7 +158,8 @@ export function mountBay(section, opt = {}) {
     if (v) dirty = Math.max(dirty, 2);
   }, 0.05);
   addTicker((dt) => {
-    if (!bay.visible || !ready3d(renderer, scene, cam)) return;
+    if (!bay.visible) return void warmHidden(scene, () => ready3d(renderer, scene, cam), () => renderer.render(scene, cam));
+    if (!ready3d(renderer, scene, cam)) return;
     for (const fn of steps) if (fn(dt)) dirty = Math.max(dirty, 1);
     if (dirty > 0) {
       renderer.render(scene, cam);

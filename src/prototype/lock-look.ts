@@ -12,7 +12,7 @@
  * menu turns the key a quarter, draws the bolt back and lights the lamp. */
 import * as THREE from 'three';
 import { clamp } from '../lib/motor';
-import { rbox, brushedMap, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
+import { rbox, brushedMap, onLight, ready3d, SHOP_ROT, PHONE, GPU_DPR } from './hoop-looks';
 
 const TAU = Math.PI * 2;
 const CYL_W = 260;
@@ -47,13 +47,9 @@ export function mountLockLook({ nav }) {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8d8c88, 0.6));
   let dirty = 3;
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT;
-    tex.dispose();
-    pm.dispose();
     dirty = 3;
   });
   const key = new THREE.DirectionalLight(0xfff6ea, 1.5);

@@ -12,7 +12,7 @@
  * Something pulled out by p is the face scaled by L / (L - p) about the camera's axis, which is how the
  * DOM fronts follow their drawers. World units are CSS px at the face, about a millimetre. */
 import * as THREE from 'three';
-import { rbox, brushedMap, grain, loadHDR, ready3d, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
+import { rbox, brushedMap, grain, onLight, ready3d, warmHidden, SHOP_ROT, PHONE, GPU_DPR, SHADOW } from './hoop-looks';
 import { cue } from '../lib/sound';
 
 const DEG = Math.PI / 180;
@@ -50,14 +50,10 @@ export function mountDrawersLook(o) {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xd6d2c6, 6000, 16000);
-  loadHDR('workshop').then((tex) => {
-    tex.mapping = THREE.EquirectangularReflectionMapping;
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromEquirectangular(tex).texture;
+  onLight(renderer, 'workshop', (env) => {
+    scene.environment = env;
     scene.environmentRotation.y = -SHOP_ROT + Math.PI;
     scene.environmentIntensity = 0.85;
-    tex.dispose();
-    pm.dispose();
     dirty = true;
   });
   const key = new THREE.DirectionalLight(0xfff4e6, 2.0);
@@ -604,7 +600,8 @@ export function mountDrawersLook(o) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    if (!visible || !ready3d(renderer, scene, cam)) return;
+    if (!visible) return void warmHidden(scene, () => ready3d(renderer, scene, cam), () => (apply(), renderer.render(scene, cam)));
+    if (!ready3d(renderer, scene, cam)) return;
     let moving = false;
     for (const d of drawers) if (step(d, dt)) moving = true;
     // a print under the pointer lifts off the felt

@@ -131,7 +131,7 @@ export function mountPantoLook({ section, canvas: cv }) {
   let padC = canvas2(1, 1);
   let plateTex = null;
   let padTex = null;
-  let texDirty = true;
+  let texDirty = true; // true: the whole plate; [x0, y0, x1, y1] in its px: only round the new cuts
   const cutW = () => Math.max(2, s * 0.022);
   function makeTextures() {
     const pw = plate.w * R;
@@ -193,19 +193,46 @@ export function mountPantoLook({ section, canvas: cv }) {
     x.lineTo(x1, y1);
     x.stroke();
   };
+  // speed: uploading both whole pictures for every cut held frames of the engraving to 50 ms; only what changed goes up.
+  // three.js still uploads the whole picture here if its context has none yet
+  const patchTex = new THREE.CanvasTexture(canvas2(1, 1));
+  const corner = new THREE.Vector2();
+  const send = (tex, c, f) => {
+    const x0 = Math.max(0, Math.floor(texDirty[0] * f));
+    const y0 = Math.max(0, Math.floor(texDirty[1] * f));
+    const w = Math.min(c.width, Math.ceil(texDirty[2] * f)) - x0;
+    const h = Math.min(c.height, Math.ceil(texDirty[3] * f)) - y0;
+    if (w < 1 || h < 1) return; // the pen is off the plate
+    const p = patchTex.image;
+    p.width = w;
+    p.height = h;
+    p.getContext('2d').drawImage(c, -x0, -y0);
+    bay.renderer.copyTextureToTexture(patchTex, tex, null, corner.set(x0, c.height - y0 - h)); // a texture counts rows from below
+  };
   function compose() {
     const x = plateC.getContext('2d');
+    x.save();
+    if (texDirty !== true) {
+      const [x0, y0, x1, y1] = texDirty;
+      x.beginPath();
+      x.rect(x0, y0, x1 - x0, y1 - y0);
+      x.clip();
+    }
     x.drawImage(baseC, 0, 0);
     // a cut is a groove: its far wall in shadow, its floor bare and bright
-    x.save();
     x.shadowColor = 'rgba(2,16,40,0.9)';
     x.shadowBlur = 1.6 * R;
     x.shadowOffsetX = 0.4 * R;
     x.shadowOffsetY = -0.8 * R;
     x.drawImage(cutsC, 0, 0);
     x.restore();
-    if (plateTex) plateTex.needsUpdate = true;
-    if (padTex) padTex.needsUpdate = true;
+    if (texDirty === true) {
+      if (plateTex) plateTex.needsUpdate = true;
+      if (padTex) padTex.needsUpdate = true;
+    } else {
+      send(plateTex, plateC, 1);
+      send(padTex, padC, RP / (R * k));
+    }
     texDirty = false;
   }
 
@@ -216,7 +243,11 @@ export function mountPantoLook({ section, canvas: cv }) {
     if (pen && last) {
       seg(cutsC, last.x * R, last.y * R, px * R, py * R, cutW() * R, '#eef2f5');
       seg(padC, (last.x / k) * RP, (last.y / k) * RP, (px / k) * RP, (py / k) * RP, Math.max(1.6, (cutW() / k) * RP * 1.1), 'rgba(64,72,86,0.78)');
-      texDirty = true;
+      if (texDirty !== true) {
+        const m = (cutW() / 2 + 4) * R; // half a cut and the reach of its shadow
+        const [x0, y0, x1, y1] = texDirty || [1e9, 1e9, -1e9, -1e9];
+        texDirty = [Math.floor(Math.min(x0, last.x * R - m, px * R - m)), Math.floor(Math.min(y0, last.y * R - m, py * R - m)), Math.ceil(Math.max(x1, last.x * R + m, px * R + m)), Math.ceil(Math.max(y1, last.y * R + m, py * R + m))];
+      }
     }
     last = pen ? { x: px, y: py } : null;
   };
