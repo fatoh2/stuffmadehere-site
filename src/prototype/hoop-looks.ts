@@ -270,6 +270,24 @@ const INK = '21,22,26';
 const BLUE = '29,111,196';
 
 const reachIn = (T, a) => (T < (2 * a.vmax) / a.amax ? (a.amax * T * T) / 4 : a.vmax * T - (a.vmax * a.vmax) / a.amax);
+// the hoop rides its motor through a soft, critically damped coupling (about 50 ms): a start or a stop eases in instead of
+// jumping to full acceleration in one step, and it never swings past where it stops (it overshot by mm and wobbled back).
+// mp and mv are the motor's own position and speed; the planner runs this same step forward
+const SOFT = 40;
+const drive = (p, vmax, amax) => ({ ...axis(p, vmax, amax), mp: p, mv: 0 });
+function stepDrive(a, target, dt) {
+  const p = a.p;
+  const v = a.v;
+  a.p = a.mp;
+  a.v = a.mv;
+  stepAxis(a, target, dt);
+  a.mp = a.p;
+  a.mv = a.v;
+  a.v = v + (SOFT * SOFT * (a.mp - p) - 2 * SOFT * v) * dt;
+  a.p = p + a.v * dt;
+  // settled: at rest exactly, or the planner never sees it stopped (and runs every catch out in full, every frame)
+  if (!a.mv && Math.abs(a.mp - a.p) < 2e-4 && Math.abs(a.v) < 0.01) { a.p = a.mp; a.v = 0; }
+}
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export function mountHoopLooks(variant, o) {
@@ -760,8 +778,8 @@ export function mountHoopLooks(variant, o) {
   /* ---------- state ---------- */
   // 10 m/s and 60 m/s² across: at 7 and 34 many flicks came down out of its reach (300 random flicks on the page, with the
   // planner below: 79% → 94% made at desktop size, 89% → 95% on a phone, not counting balls that hit the cannon)
-  const hx = axis(0, 10, 60);
-  const hy = axis(0, 3.5, 22);
+  const hx = drive(0, 10, 60);
+  const hy = drive(0, 3.5, 22);
   const shake = { a: 0, v: 0 };
   let tx = 0;
   let ty = 0;
@@ -810,6 +828,7 @@ export function mountHoopLooks(variant, o) {
     let age = b.age;
     let i = 0;
     for (let t = h; t < 3 && i < PLANES; t += h) {
+      const px = q.x;
       const py = q.y;
       q.vy -= G * h;
       q.x += q.vx * h;
@@ -818,7 +837,12 @@ export function mountHoopLooks(variant, o) {
       walls(q);
       if (q.y < BR || (hit && !(b.cannon && age < 0.45) && hit(q.x, q.y))) break;
       top = Math.max(top, q.y);
-      if (q.vy < 0) for (; i < PLANES && q.y < planeY(i); i++) if (py >= planeY(i) && top >= planeY(i) + DROP) out.push({ x: q.x, t, plane: planeY(i) });
+      // where between the two steps it crosses: unrounded, or the hoop's target jumped by up to 3 cm a frame as the ball flew
+      for (; q.vy < 0 && i < PLANES && q.y < planeY(i); i++) {
+        if (py < planeY(i) || top < planeY(i) + DROP) continue;
+        const f = (py - planeY(i)) / (py - q.y);
+        out.push({ x: px + (q.x - px) * f, t: t - h + h * f, plane: planeY(i) });
+      }
     }
     return out;
   }
@@ -839,22 +863,27 @@ export function mountHoopLooks(variant, o) {
   // whether the hoop, from where it is and as fast as it is going now, gets there before the ball (its own motor run forward)
   function arrives(a, x, t, tol) {
     const q = { ...a };
-    for (let s = 0; s < t; s += 1 / 240) stepAxis(q, x, 1 / 240);
+    for (let s = 0; s < t; s += 1 / 240) stepDrive(q, x, 1 / 240);
     return Math.abs(q.p - x) < tol;
   }
   // the hoop's start for a catch: where it is now, or at rest where it catches the ball thrown before
-  const startX = (from) => (from ? { ...hx, p: clamp(from.x, L.xmin, L.xmax), v: 0 } : hx);
-  const startY = (from) => (from ? { ...hy, p: from.plane, v: 0 } : hy);
+  const rest = (a, p) => ({ ...a, p, v: 0, mp: p, mv: 0 });
+  const startX = (from) => (from ? rest(hx, clamp(from.x, L.xmin, L.xmax)) : hx);
+  const startY = (from) => (from ? rest(hy, from.plane) : hy);
   function makes(c, from) {
     const x = clamp(c.x, L.xmin, L.xmax);
     const t = c.t - (from ? from.t : 0);
-    if (Math.abs(x - c.x) >= 0.1 || t <= 0) return false;
+    const off = Math.abs(x - c.x); // a ball coming down past the end of the rail
+    if (off >= 0.1 || t <= 0) return false;
     const ax = startX(from);
     const ay = startY(from);
     // past the motors' reach (from rest; at most top speed when moving) there is no need to run them
-    const far = (a, d, tol) => Math.abs(d - a.p) > (a.v ? a.vmax * t : reachIn(t, a)) + tol;
+    const far = (a, d, tol) => Math.abs(d - a.p) > (a.v || a.mv || a.p !== a.mp ? a.vmax * t : reachIn(t, a)) + tol;
     if (far(ax, x, 0.08) || far(ay, c.plane, 0.03)) return false;
-    return arrives(ax, x, t, 0.08) && arrives(ay, c.plane, t, 0.03);
+    // across: the rail's end and the hoop's arrival together leave the ball 12 cm from the rim's middle at most (it catches to 14.5).
+    // Its height a tenth of a second early, while the ball is still 12 cm above at least: a hoop still easing down to it
+    // stayed above a ball that peaked just over that height, and the ball never dropped in
+    return arrives(ax, x, t, Math.min(0.08, 0.12 - off)) && arrives(ay, c.plane, t - 0.1, 0.03);
   }
   // the catch a ball is planned for: the one it had while still makeable, else the highest makeable, else the one missed by least
   function planFor(b, from) {
@@ -1020,8 +1049,8 @@ export function mountHoopLooks(variant, o) {
       simT += h;
       const pv = hx.v;
       const rim0 = hy.p;
-      stepAxis(hx, tx, h);
-      stepAxis(hy, ty, h);
+      stepDrive(hx, tx, h);
+      stepDrive(hy, ty, h);
       const acc = (hx.v - pv) / h;
       netV.swv += (-260 * netV.sw - 14 * netV.swv - acc * 0.012) * h;
       netV.sw += netV.swv * h;
@@ -1320,10 +1349,11 @@ export function mountHoopLooks(variant, o) {
       }
     }
     if (!started) {
-      hx.p = tx = L.homeX;
-      hy.p = ty = L.homeY;
+      hx.p = hx.mp = tx = L.homeX;
+      hy.p = hy.mp = ty = L.homeY;
     }
     hx.p = clamp(hx.p, L.xmin, L.xmax);
+    hx.mp = clamp(hx.mp, L.xmin, L.xmax);
     tx = clamp(tx, L.xmin, L.xmax);
   }
   /* ---------- phone: the hoop's lowest catch stays clear of the heading; on a short screen the rail moves up ---------- */
@@ -1391,7 +1421,7 @@ export function mountHoopLooks(variant, o) {
           b.cannon = true;
           release(b, vx, vy, auto ? { auto: true, cannon: true } : { fired: true, cannon: true });
         },
-        reach: (t) => reachIn(t, hx),
+        reach: (t) => reachIn(Math.max(0, t - 2 / SOFT), hx), // the soft coupling trails the motor by about 2 / SOFT s
         scr,
         aim: (x) => { cannonAim = x; },
       })
