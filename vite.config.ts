@@ -2,8 +2,9 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
 export default defineConfig(({ command }) => {
-  // PROTOTYPE: the C3 machines' default look; on in dev (today's look unless ?variant=C3) and in Vercel preview builds (C3 unless ?variant=A), never in production
-  const proto = command === 'serve' ? 'A' : process.env.VERCEL_ENV === 'preview' ? 'C3' : '';
+  // the C3 machines are the site's look in every build, production included (?variant=A shows the flat ones); the dev server
+  // starts on today's look unless ?variant=C3
+  const proto = command === 'serve' ? 'A' : 'C3';
   // PROTOTYPE: before first paint, hide the home page's plain title when the C3 hero will mill it (main.ts drops the class once the 3D is up)
   // and start the workshop light the hero waits for (hoop-looks.ts HDRI('workshop')) now, not after the scripts: on slow 4G it was the hero's last wait
   const hdr = `q.has('polyhaven')?'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/workshop_1k.hdr':'/proto/workshop-512.hdr'`;
