@@ -25,6 +25,7 @@ export default defineConfig(({ command }) => {
           ideas: fileURLToPath(new URL('./ideas.html', import.meta.url)),
           missing: fileURLToPath(new URL('./404.html', import.meta.url)),
           log: fileURLToPath(new URL('./log.html', import.meta.url)),
+          embedHoop: fileURLToPath(new URL('./embed/hoop.html', import.meta.url)),
         },
       },
     },
