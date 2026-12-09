@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Won’t let you miss: the hoop, embedded</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1d6fc4">
+  <script>document.documentElement.classList.add('js')</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;700;900&family=Saira+Stencil+One&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/styles/page.css">
+  <style>
+    /* one machine, framed by another site: the home page's hoop section is the whole page */
+    html, body { height: 100%; overflow: hidden; }
+    .miss { min-height: 100svh; height: 100svh; }
+    .embed__fan { margin-top: .75rem; font-size: .8rem; color: var(--muted); }
+    .embed__fan a { color: inherit; }
+  </style>
+</head>
+<body>
+  <section class="miss" id="miss" aria-labelledby="miss-h">
+    <canvas class="miss__rig" id="rig" tabindex="0" aria-label="A hoop on a gantry that moves to wherever a thrown ball will come down"></canvas>
+    <p class="miss__score" id="score" aria-live="polite"></p>
+    <p class="tag miss__tag">Drag anywhere and let go to throw</p>
+    <div class="rack" id="rack" aria-hidden="true"><span class="tag rack__tag">Hold the ball, flick it</span></div>
+    <div class="miss__bottom">
+      <div class="miss__head">
+        <h1 class="head" id="miss-h">Won’t let you miss</h1>
+        <p>Throw anything. The rig works out where it will come down and gets there first, the way his hoop does. When nobody throws, the pitching machine does.</p>
+        <p class="embed__fan">A fan’s concept for <a href="https://www.youtube.com/@stuffmadehere" target="_blank" rel="noopener">Stuff Made Here</a>, not affiliated. <a href="https://stuffmadehere.vercel.app" target="_blank" rel="noopener">The whole site ↗</a></p>
+      </div>
+      <button class="replay miss__maths" id="missMaths" type="button">Show the controller</button>
+    </div>
+  </section>
+  <script type="module" src="/src/embed-hoop.ts"></script>
+</body>
+</html>
