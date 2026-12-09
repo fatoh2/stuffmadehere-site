@@ -18,6 +18,8 @@ import { latest } from './data/videos';
 import { reducedMotion, onceInView, onVisible } from './lib/visible';
 import { mountSoundToggle } from './lib/sound';
 import { idle, inTurn, holdTurns, LIVE } from './lib/idle';
+import { mountPosters } from './lib/posters';
+import { mountToTop } from './lib/totop';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 
@@ -52,6 +54,7 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(s
 
 /* ---------- page-wide: servo scroll and the lock ---------- */
 const servo = mountServo(document.getElementById('servoPanel'));
+mountToTop((y) => servo.scrollTo(y));
 mountLock(
   $('#lock'),
   [
@@ -80,6 +83,7 @@ const miss = $('#miss');
 const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=hero,numbers mounts just those C3 machines (faster to test); the rest stay as today
 const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+if (variant === 'C3' && !only) mountPosters('home'); // PROTOTYPE: stills until the 3D has drawn (lib/posters.ts)
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 const hoopProto = variant !== 'A' && (variant !== 'C3' || c3('hoop'));
 // PROTOTYPE speed: the hero's router gets the GPU first. Every other 3D machine waits for its first picture (at most 15 s),
@@ -130,6 +134,12 @@ if (variant === 'C2' || variant === 'C5') miss.classList.add('proto-dark');
 // PROTOTYPE: a press on Fire before the C3 cannon has loaded is kept and fired when it arrives
 let firePending = false;
 if (hoopProto) {
+  // a phone gets one short line under the heading so the hoop has the screen; set now, not when the rig mounts, so the
+  // still in front of it (lib/posters.ts, taken with these words) never sits over the long ones
+  if ((variant.startsWith('C') || variant === 'E') && matchMedia('(max-width: 47.99em)').matches) {
+    $('#miss-h').parentElement!.querySelector('p')!.textContent = 'Throw anything. The rig gets there first.';
+    if (c3('hoop')) document.querySelector('.miss__hint')!.textContent = 'Or hold Fire to load the cannon, then let go.';
+  }
   let real: HoopHandle | null = null;
   hoop = { fire: (x, y, c) => real?.fire(x, y, c), stats: () => real?.stats() ?? { made: 0, shots: 0 }, maths: (on) => real?.maths(on) };
   void near(miss, () => import('./prototype/hoop-looks')).then((m) => {

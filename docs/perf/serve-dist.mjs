@@ -7,7 +7,7 @@ import { extname, join, normalize } from 'node:path';
 
 const root = process.argv[2];
 const port = Number(process.argv[3] ?? 4173);
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.json': 'application/json' };
 const squash = new Set(['.html', '.js', '.css', '.svg', '.json']);
 const cache = new Map();
 

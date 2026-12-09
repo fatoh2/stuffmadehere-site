@@ -38,7 +38,8 @@ export function mountCannon(o) {
   const { THREE, scene, L, M, rbox, part, toWorld, rest } = o;
   const button = o.button;
   const gauge = button.querySelector('.cartridge__gauge');
-  if (o.hint) o.hint.textContent = 'Or hold the button: the cannon steps up through six powder loads and re-aims while you hold. Let go to fire. The ball goes in.';
+  // a phone's short words are set by main.ts at once, under the section's still
+  if (o.hint && !matchMedia('(max-width: 47.99em)').matches) o.hint.textContent = 'Or hold the button: the cannon steps up through six powder loads and re-aims while you hold. Let go to fire. The ball goes in.';
 
   /* ---------- materials ---------- */
   const mat = {
@@ -228,10 +229,11 @@ export function mountCannon(o) {
       // beside the heading, on a beam from the right-hand wall; the beam's left end (0.5 m left of the pivot) stays
       // well clear of the heading's last letter, as far right as the breech can go and still be on the screen
       const hr = o.head.getBoundingClientRect();
-      const p = toWorld({ clientX: sr.left + sr.width / 2, clientY: hr.top + hr.height * 0.45 });
+      // the beam (0.405 m below the pivot) level with the heading's last line, so it stays off the words under it
+      const p = toWorld({ clientX: sr.left + sr.width / 2, clientY: hr.bottom - 10 });
       const e = toWorld({ clientX: hr.right + 56, clientY: hr.bottom });
       pivot.x = clamp((e ? e.x : 0) + 0.5, L.W / 2 - 0.4, L.W / 2 - 0.2);
-      pivot.y = p ? p.y : L.H * 0.4;
+      pivot.y = p ? p.y + 0.405 : L.H * 0.4;
     } else {
       // on a post on the floor, just left of the button and its note
       const fr = o.fireBox.getBoundingClientRect();

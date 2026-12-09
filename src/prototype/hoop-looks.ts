@@ -160,7 +160,18 @@ export function ready3d(renderer, scene, cam, composer = null) {
     inTurn(turn, over, renderer.domElement, true);
   }
   if (!c.ok && settled() && onScreen(renderer.domElement)) c.step(24);
+  shownOnce(renderer.domElement, c.ok);
   return c.ok;
+}
+/* a machine's canvas is data-pending from its first check until its first whole frame, then says so ('machineshown'):
+ * the still in front of its section (lib/posters.ts) waits for every canvas there */
+const shown = new WeakSet();
+function shownOnce(el, ok) {
+  if (shown.has(el)) return;
+  if (!ok) return void (el.dataset.pending ??= '');
+  shown.add(el);
+  delete el.dataset.pending;
+  el.dispatchEvent(new Event('machineshown', { bubbles: true }));
 }
 /* one piece of a first frame: draws it, but skips each part already drawn in an earlier piece, the rest once `ms` is up,
  * and any part whose shader the driver is still compiling. three.js asks for a new shader's error log before its first use,
@@ -592,8 +603,9 @@ export function mountHoopLooks(variant, o) {
   function layout() {
     const aspect = cw / ch;
     L.phone = aspect < 0.8;
-    L.W = L.phone ? 2.8 : 4.4 * aspect;
-    L.H = L.phone ? 2.8 / aspect : 4.4;
+    const PW = cw < 600 ? 2.1 : 2.8; // m across a portrait screen: on a phone the hoop a third larger than the 2.8 it was
+    L.W = L.phone ? PW : 4.4 * aspect;
+    L.H = L.phone ? PW / aspect : 4.4;
     L.railY = L.H - (L.phone ? 1.35 : 0.42);
     L.xmin = -L.W / 2 + 0.5;
     L.xmax = L.W / 2 - 0.5;

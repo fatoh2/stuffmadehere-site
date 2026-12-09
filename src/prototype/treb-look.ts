@@ -85,6 +85,15 @@ export function mountTrebLook({ section, canvas: cv, log }) {
   const ball = { x: 0, y: 0, vx: 0, vy: 0, show: false, inBucket: false, free: false, still: 0 };
   let measured = true;
   let prev = null;
+  let rel = null; // where the sling let go last time: the same every shot, the swing does not depend on the weight
+  // the first guess, worked out rather than guessed: launched at 45° from the release point at v = 34·√weight, the ball
+  // comes down through the rim's height dx further on when v² = G·dx² / (dx + drop), drop = rimY − release height
+  const aimed = () => {
+    const dx = targetX - rel.x;
+    const d = dx + rimY - rel.y;
+    if (dx <= 0 || d <= 0) return 60;
+    return clamp((G * dx * dx) / d / (34 * 34), 8, 400);
+  };
   // the machine's own sizes, from the box
   let Ha = 100;
   let hA = 40;
@@ -172,14 +181,16 @@ export function mountTrebLook({ section, canvas: cv, log }) {
     shotNo++;
   }
   function release() {
-    // the launch speed grows with the counterweight; the sling adds a little scatter
-    const scatter = 1 + (Math.random() - 0.5) * 0.06;
+    // the launch speed grows with the counterweight; the sling adds a little scatter: ±1% of the speed, ±2% of the
+    // range, inside the pail's mouth even on the longest throw (±3% made a correct weight miss a far pail)
+    const scatter = 1 + (Math.random() - 0.5) * 0.02;
     const v = 34 * Math.sqrt(mass) * scatter;
     const a = -Math.PI / 4;
     ball.x = base.x + sl.px;
     ball.y = ground - sl.py;
     ball.vx = Math.cos(a) * v;
     ball.vy = Math.sin(a) * v;
+    rel = { x: ball.x, y: ball.y };
     ball.show = true;
     ball.inBucket = false;
     ball.free = false;
@@ -566,6 +577,7 @@ export function mountTrebLook({ section, canvas: cv, log }) {
     const vy = -v / Math.SQRT2;
     const tFlight = (-vy + Math.sqrt(vy * vy + 2 * G * (rimY - (ground - qy)))) / G;
     reachX = base.x + qx + (v / Math.SQRT2) * tFlight;
+    rel = { x: base.x + qx, y: ground - qy }; // where the sling should let go, until a shot at this size shows where it does
     if (targetX === 500 || targetX > W - 40) targetX = W * 0.7;
     targetX = clamp(targetX, minT(), maxT());
     carriage.vmax = (R1 - R0) / 0.7;
@@ -752,7 +764,7 @@ export function mountTrebLook({ section, canvas: cv, log }) {
 
   return {
     reset() {
-      mass = 60;
+      mass = aimed();
       restart('Starting from the first guess again.');
     },
   };

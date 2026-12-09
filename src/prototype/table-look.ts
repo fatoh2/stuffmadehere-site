@@ -343,8 +343,7 @@ export function mountTableLook({ section, canvas: cv, stat }) {
   };
   const shove = () => {
     const a = Math.random() * Math.PI * 2;
-    const s = 220 + Math.random() * 200;
-    kick(Math.cos(a) * s, Math.sin(a) * s);
+    send(Math.cos(a), Math.sin(a), top() * (0.55 + 0.4 * Math.random()));
   };
 
   // keyboard: space or enter shoves the ball
@@ -392,14 +391,81 @@ export function mountTableLook({ section, canvas: cv, stat }) {
     drag = null;
     const s = Math.hypot(v.vx, v.vy);
     if (s < 40) return;
-    const cap = 620;
-    const c = s > cap ? cap / s : 1;
-    kick(v.vx * c, v.vy * c);
+    // a soft flick is a nudge, a hard one sends the ball nearly as fast as the table can still stop it
+    send(v.vx / s, v.vy / s, top() * (1 - Math.exp(-s / 900)));
   };
   cv.addEventListener('pointerup', release);
   cv.addEventListener('pointercancel', () => (drag = null));
 
-  const want = (p, v) => Math.max(-0.45, Math.min(0.45, -(0.012 * p + 0.009 * v)));
+  // today's gains (0.012, 0.009) asked for full tilt from 50 px/s; the servos take 0.4 s to swing it the other way, so
+  // the ball circled the middle at 150 px/s for ever and the next shove put it over. These settle it in 1.5 s at any
+  // frame rate, and catch the same top speed (that is set by the full tilt, not the gains)
+  const want = (p, v) => Math.max(-0.45, Math.min(0.45, -(0.006 * p + 0.003 * v)));
+  // the ball is sent (unit direction ux, uy) at speed sp, or as near it as the table, tilted as it is now, can still stop:
+  // its own controller is run 3 s ahead from here with 15% to spare. A plate still leaning from the last catch speeds a
+  // ball the same way up for a quarter of a second before the servos turn it round, so that is where flicks were lost
+  function stops(vx, vy) {
+    const ax = { ...tilt.x };
+    const ay = { ...tilt.y };
+    let x = ball.x;
+    let y = ball.y;
+    for (let i = 0; i < 360; i++) {
+      stepAxis(ax, want(x, vx), 1 / 120);
+      stepAxis(ay, want(y, vy), 1 / 120);
+      vx = (vx + (G * (ax.p + user.x)) / 120) * (1 - 0.25 / 120);
+      vy = (vy + (G * (ay.p + user.y)) / 120) * (1 - 0.25 / 120);
+      x += vx / 120;
+      y += vy / 120;
+      if (Math.hypot(x, y) > R - BALL * 0.5) return false;
+    }
+    return true;
+  }
+  function send(ux, uy, sp) {
+    const ok = (v) => stops(ux * v * 1.15, uy * v * 1.15);
+    if (!ok(0)) return; // already beyond saving whatever the hand does: leave it to fall
+    let v = sp;
+    if (!ok(v)) {
+      let lo = 0;
+      for (let i = 0; i < 14; i++) {
+        const m = (lo + v) / 2;
+        if (ok(m)) lo = m;
+        else v = m;
+      }
+      v = lo;
+    }
+    kick(ux * v, uy * v);
+  }
+  // the fastest ball the controller stops on a level plate at rest (px/s), found by running it on one axis (a diagonal
+  // ball is easier), less 15%: the scale a flick's strength is measured against. Flicks used to go out at 620 px/s,
+  // which no plate this size can stop, so the ball always fell
+  let topFor = 0;
+  let topV = 0;
+  function top() {
+    if (topFor === R) return topV;
+    const fits = (v0) => {
+      const a = axis(0, 2.2, 16); // tilt.x's limits
+      let x = 0;
+      let v = v0;
+      for (let i = 0; i < 360; i++) {
+        stepAxis(a, want(x, v), 1 / 120);
+        v += (G * a.p) / 120;
+        v *= 1 - 0.25 / 120;
+        x += v / 120;
+        if (Math.abs(x) > R - BALL * 0.5) return false;
+      }
+      return true;
+    };
+    let lo = 0;
+    let hi = 2000;
+    for (let i = 0; i < 24; i++) {
+      const m = (lo + hi) / 2;
+      if (fits(m)) lo = m;
+      else hi = m;
+    }
+    topFor = R;
+    topV = 0.85 * lo;
+    return topV;
+  }
   function step(dt, now) {
     if (ball.off) {
       // over the edge: the servos level the plate while it falls, then a fresh ball is dropped on the middle
@@ -589,6 +655,7 @@ export function mountTableLook({ section, canvas: cv, stat }) {
     shove,
     kick: (vx, vy) => kick(vx, vy),
     toBox,
+    top: () => top(),
   };
   if (still) {
     // a still: the ball a little off centre and the plate leaning the way the controller would lean it
@@ -613,9 +680,8 @@ export function mountTableLook({ section, canvas: cv, stat }) {
       lastShove = now + 3000;
       const a = Math.random() * Math.PI * 2;
       ghost = startGhost(ball.x, ball.y, ball.x + Math.cos(a) * 70, ball.y + Math.sin(a) * 70, 0.22, (gh) => {
-        const sp = Math.hypot(gh.vx, gh.vy);
-        const c = sp > 620 ? 620 / sp : 1;
-        kick(gh.vx * c, gh.vy * c);
+        const sp = Math.hypot(gh.vx, gh.vy); // a flick like the visitor's, so caught like theirs
+        if (sp > 1) send(gh.vx / sp, gh.vy / sp, top() * (1 - Math.exp(-sp / 900)));
       });
     }
     const n = 2;

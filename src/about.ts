@@ -10,6 +10,8 @@ import { mountBow } from './mechanisms/bow';
 import { mountReveal } from './lib/reveal';
 import { reducedMotion } from './lib/visible';
 import { mountSoundToggle } from './lib/sound';
+import { mountPosters } from './lib/posters';
+import { mountToTop } from './lib/totop';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 const $$ = <T extends HTMLElement>(sel: string): T[] => Array.from(document.querySelectorAll<T>(sel));
@@ -20,10 +22,12 @@ mountReveal();
 const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=painter,bow mounts just those C3 machines (faster to test); the rest stay as today
 const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+if (variant === 'C3' && !only) mountPosters('about'); // PROTOTYPE: stills until the 3D has drawn (lib/posters.ts)
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 
 /* ---------- page-wide: servo scroll with this page's notches, and the lock ---------- */
 const servo = mountServo(document.getElementById('servoPanel'), ['top', 'shop', 'builds', 'work', 'jigsaw', 'bat', 'bow', 'watch']);
+mountToTop((y) => servo.scrollTo(y));
 mountLock(
   $('#lock'),
   [

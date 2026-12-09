@@ -11,6 +11,8 @@ import { reducedMotion } from './lib/visible';
 import { mountSoundToggle } from './lib/sound';
 import { latest, watchUrl } from './data/videos';
 import { fetchLive } from './lib/live';
+import { mountPosters } from './lib/posters';
+import { mountToTop } from './lib/totop';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 const $$ = <T extends HTMLElement>(sel: string): T[] => Array.from(document.querySelectorAll<T>(sel));
@@ -21,6 +23,7 @@ mountReveal();
 const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=flap,table mounts just those C3 machines (faster to test); the rest stay as today
 const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+if (variant === 'C3' && !only) mountPosters('ideas'); // PROTOTYPE: stills until the 3D has drawn (lib/posters.ts)
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 if (variant === 'C3') void import('./prototype/ideas-look.css');
 // each look is its own chunk, loaded on demand; a look that is missing or broken falls back to today's machine instead of breaking the page
@@ -53,6 +56,7 @@ function proto<T>(key: string, section: HTMLElement, load: () => Promise<() => T
 
 /* ---------- page-wide: servo scroll with this page's notches, and the lock ---------- */
 const servo = mountServo(document.getElementById('servoPanel'), ['top', 'table', 'sign', 'learn', 'since', 'vote', 'watch']);
+mountToTop((y) => servo.scrollTo(y));
 mountLock(
   $('#lock'),
   [

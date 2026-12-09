@@ -32,8 +32,8 @@ export function mountLauncherLook(o) {
   const section = o.section;
   const button = o.button;
   const note = o.note;
-  // a phone's bay is small, so its cards are made larger (the shelf still holds one): the thumbnail has to read
-  const CARD_K = matchMedia('(max-width: 47.99em)').matches ? 1.4 : 1;
+  // the cards are made larger than life (the shelf still holds one): the thumbnail has to read
+  const CARD_K = 1.4;
   const CW = CW0 * CARD_K;
   const CH = CH0 * CARD_K;
   // a phone gives the note a narrow column of four lines, so it gets the short version
@@ -366,13 +366,16 @@ export function mountLauncherLook(o) {
     composer.setPixelRatio(GPU_DPR);
     composer.setSize(cw, ch);
     cam.aspect = cw / ch;
-    // a three-quarter view from the right and a little above, close enough for real perspective
+    // a three-quarter view from the right and a little above, close enough for real perspective. Only the upper part is
+    // framed (the shelf, the card, the launcher's head, about 1.6 m across): the posts' lower half and the feet add nothing
     const t = Math.tan(THREE.MathUtils.degToRad(16));
-    // on a phone the bay is short and wide: frame just the two machines
-    const dist = small ? Math.max(1.6 / 2 / t, 1.5 / 2 / (t * cam.aspect)) : Math.max(2.35 / 2 / t, 1.85 / 2 / (t * cam.aspect));
-    lookAt.set(small ? 0.1 : 0.06, small ? 0.74 : 0.95, PZ);
+    // (a phone's camera sits low, so the launcher's head reaches further right: a little more room there)
+    const dist = Math.max((small ? 1.85 : 1.6) / 2 / (t * cam.aspect), (small ? 0.95 : 1.25) / 2 / t);
+    // phone and tablet: the bay's own block crops the posts. Desktop: a tall strip, so the machines sit in its top part,
+    // above the button and the note, and the posts fade out below them (the bay's mask, page.css)
+    lookAt.set(small ? 0.16 : 0.08, small ? 1.12 : 1.19 - 0.4 * dist * t, PZ);
     const yaw = THREE.MathUtils.degToRad(24);
-    cam.position.set(lookAt.x + Math.sin(yaw) * dist, small ? 1.3 : 1.62, PZ + Math.cos(yaw) * dist);
+    cam.position.set(lookAt.x + Math.sin(yaw) * dist, lookAt.y + dist * (small ? 0.17 : 0.1), PZ + Math.cos(yaw) * dist);
     cam.lookAt(lookAt);
     cam.updateProjectionMatrix();
     aoCam.copy(cam);

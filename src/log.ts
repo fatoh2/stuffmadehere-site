@@ -3,6 +3,8 @@ import { mountLock } from './mechanisms/lock';
 import { mountProjector, type Frame } from './mechanisms/projector';
 import { mountReveal } from './lib/reveal';
 import { mountSoundToggle } from './lib/sound';
+import { mountPosters } from './lib/posters';
+import { mountToTop } from './lib/totop';
 
 const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(sel)!;
 
@@ -12,9 +14,11 @@ mountReveal();
 const variant = __PROTO__ ? (new URLSearchParams(location.search).get('variant') ?? __PROTO__) : 'A';
 // PROTOTYPE: ?only=reel,lock mounts just those C3 parts (faster to test); the rest stay as today
 const only = __PROTO__ ? new URLSearchParams(location.search).get('only')?.split(',') : undefined;
+if (variant === 'C3' && !only) mountPosters('log'); // PROTOTYPE: stills until the 3D has drawn (lib/posters.ts)
 const c3 = (k: string): boolean => variant === 'C3' && (!only || only.includes(k));
 if (variant === 'C3') void import('./prototype/log-look.css');
 const servo = mountServo(document.getElementById('servoPanel'), ['top', 'reel', 'frames', 'watch']);
+mountToTop((y) => servo.scrollTo(y));
 mountLock(
   $('#lock'),
   [

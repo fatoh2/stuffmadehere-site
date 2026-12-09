@@ -666,7 +666,7 @@ html:not(.js) .lock__list a { font-size: var(--step-small); font-family: var(--f
 @media (min-width: 64em) { .all.proto-bay .launcher { padding-left: 1.75rem; } } /* clear of the shelf's post */
 .all.proto-bay .all__side { align-self: end; padding-bottom: 5svh; }
 .all.proto-bay > :not(.bay, .bay__cap, .card) { position: relative; z-index: 1; }
-.all.proto-bay .bay { position: absolute; z-index: 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 150px); mask-image: linear-gradient(to right, transparent, #000 150px); }
+.all.proto-bay .bay { position: absolute; z-index: 0; -webkit-mask-image: linear-gradient(to right, transparent, #000 60px), linear-gradient(to bottom, #000 50%, transparent 72%); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 60px), linear-gradient(to bottom, #000 50%, transparent 72%); mask-composite: intersect; }
 .bay__cap { position: absolute; z-index: 2; transform: translateX(-50%); max-width: 24ch; text-align: center; font-size: var(--step-small); font-weight: 700; line-height: 1.35; color: var(--ink); text-decoration: underline; text-decoration-thickness: 0.07em; text-underline-offset: 0.2em; opacity: 0; transition: opacity 200ms ease; pointer-events: none; }
 .bay__cap.is-on { opacity: 1; pointer-events: auto; }
 /* PROTOTYPE: the putter bay in the C3 look, set only by ?variant=C3 in dev */
@@ -908,3 +908,19 @@ html:not(.js) .lock__list a { font-size: var(--step-small); font-family: var(--f
   .all.proto-bay .launcher p { margin-top: 0; }
   .all.proto-bay .bay { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16px); mask-image: linear-gradient(to bottom, transparent, #000 16px); }
 }
+
+/* PROTOTYPE: a still of a section's machines until their 3D has drawn (lib/posters.ts); behind everything in the section */
+.has-poster { isolation: isolate; }
+/* !important: sections lift their own children (`.miss > :not(.miss__rig)`, `.putt.proto-bay > :not(.bay)`) above the 3D */
+.poster { position: absolute !important; inset: 0 !important; z-index: -1 !important; margin: 0 !important; pointer-events: none; background: top center / 100% auto no-repeat; transition: opacity 0.6s var(--ease-out); }
+.poster--off { opacity: 0; }
+
+/* back to the top: the menu key's steel plate with an arrow in its plug (lib/totop.ts), once the page is scrolled */
+.totop { position: fixed; right: var(--margin); bottom: calc(var(--margin) + env(safe-area-inset-bottom)); z-index: 45; display: block; width: 44px; height: 44px; filter: drop-shadow(0 2px 3px rgba(21, 22, 26, 0.25)); opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity var(--t-ui) var(--ease-out), transform var(--t-ui) var(--ease-out), visibility 0s linear var(--t-ui); }
+.totop.is-on { opacity: 1; visibility: visible; transform: none; transition: opacity var(--t-ui) var(--ease-out), transform var(--t-ui) var(--ease-out), visibility 0s; }
+.totop svg { display: block; width: 44px; height: 44px; }
+.totop__arrow { fill: var(--steel); transition: transform var(--t-hover) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .totop:hover .totop__arrow { transform: translateY(-1.5px); } }
+.totop:active svg { transform: translateY(1px); }
+.proto-servo-gutter .totop { right: calc(var(--margin) + 56px); }
+@media (prefers-reduced-motion: reduce) { .totop, .totop.is-on { transform: none; } .totop__arrow { transition: none; } }
