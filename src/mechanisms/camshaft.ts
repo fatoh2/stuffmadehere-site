@@ -289,7 +289,7 @@ export function mountCamshaft(o: CamshaftOptions): void {
 
   // keyboard: the list takes focus; arrows turn the shaft a row at a time, Enter opens the lifted video
   o.ledger.tabIndex = 0;
-  o.ledger.setAttribute('aria-label', 'All 42 videos on the camshaft. Arrow keys turn the shaft, Enter opens the lifted video.');
+  o.ledger.setAttribute('aria-label', 'All 43 videos on the camshaft. Arrow keys turn the shaft, Enter opens the lifted video.');
   o.ledger.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();

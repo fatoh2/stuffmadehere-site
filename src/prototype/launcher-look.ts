@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* PROTOTYPE, throw away (branch prototype/hoop-looks).
- * The auto-aim launcher in the C3 look: a bay on the right of "All 42 videos" with the softened
+ * The auto-aim launcher in the C3 look: a bay on the right of "All 43 videos" with the softened
  * workshop, the clean floor and C1's shadows. A flywheel launcher on a post: a machined head with two
  * exposed wheels on top pinches an upright card and fires it onto a card shelf on a second post.
  * Realism pass: a three-quarter camera, ambient occlusion (GTAO), crisp contact shadows, a rim light,

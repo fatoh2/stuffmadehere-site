@@ -13,11 +13,11 @@ interface Reply {
 
 const BUILT: Reply = {
   live: false,
-  asOf: '2026-11-10',
-  subscribers: 4760000,
-  views: 355000000,
-  videos: 42,
-  latest: { id: 'BuRyQYf03xA', title: "My dog won't stay out of mud so I made this...", date: '2026-11-01' },
+  asOf: '2026-12-10',
+  subscribers: 4770000,
+  views: 356800000,
+  videos: 43,
+  latest: { id: 'Om5BiG1LgKI', title: 'I went back to my old job to tear down their new 3D printer', date: '2026-12-08' },
 };
 
 const HANDLE = 'stuffmadehere';

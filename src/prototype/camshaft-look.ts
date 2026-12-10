@@ -1,6 +1,6 @@
 // @ts-nocheck
 /* PROTOTYPE, throw away (branch prototype/hoop-looks).
- * The camshaft in the C3 look: a real camshaft down the left of "All 42 videos". The production
+ * The camshaft in the C3 look: a real camshaft down the left of "All 43 videos". The production
  * mechanism (src/mechanisms/camshaft.ts) still turns the shaft, scrolls the window and reads the keys;
  * this file draws it through the mechanism's frame hook, and moves each row by its follower's true lift.
  * One cam per video on a vertical ground shaft, the lobe as tall as the views, the phase in upload
